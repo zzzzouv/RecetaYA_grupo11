@@ -294,3 +294,40 @@ docker service ls
 En esta demostración cada réplica tiene su propia base H2 en memoria. Comprueba disponibilidad
 y escalado, pero no uses este modo para demostrar persistencia o consistencia de datos entre
 réplicas.
+
+---
+
+## CI/CD con GitHub Actions y Amazon ECR
+
+El workflow [ci-cd.yml](.github/workflows/ci-cd.yml) ejecuta `mvn clean verify` en cada pull
+request dirigido a `main`, `develop` o `docker`. Al hacer push a esas ramas, y después de que
+las pruebas pasen, construye y publica las cuatro imágenes en un repositorio Amazon ECR. El
+workflow crea el repositorio ECR si todavía no existe.
+
+Las imágenes se etiquetan con el SHA del commit:
+
+- `auth-<commit>`
+- `recetas-<commit>`
+- `inventario-<commit>`
+- `dispensacion-<commit>`
+
+### Configuración inicial requerida en GitHub/AWS
+
+1. En AWS, configura el proveedor OIDC de GitHub (`token.actions.githubusercontent.com`) y un rol
+   que confíe en este repositorio. Restringe el `sub` del trust policy a
+   `repo:zzzzouv/RecetaYA_grupo11:ref:refs/heads/main`,
+   `repo:zzzzouv/RecetaYA_grupo11:ref:refs/heads/develop` y
+   `repo:zzzzouv/RecetaYA_grupo11:ref:refs/heads/docker`.
+2. Concede al rol `ecr:GetAuthorizationToken`, `ecr:DescribeRepositories`,
+   `ecr:CreateRepository`, `ecr:BatchCheckLayerAvailability`, `ecr:InitiateLayerUpload`,
+   `ecr:UploadLayerPart`, `ecr:CompleteLayerUpload` y `ecr:PutImage`. Limita los permisos de
+   publicación al repositorio `recetaya` cuando corresponda.
+3. En **Settings → Secrets and variables → Actions → Variables** del repositorio, define:
+   - `AWS_ROLE_ARN`: ARN del rol OIDC.
+   - `AWS_REGION`: región AWS donde estará ECR.
+   - `ECR_REPOSITORY`: `recetaya`.
+4. Haz push a `docker`, `develop` o `main` y revisa la ejecución en la pestaña **Actions**.
+
+El workflow usa OIDC; no guarda claves de acceso AWS en el repositorio. Esta etapa prueba,
+construye y publica imágenes, pero **todavía no despliega a EC2/Swarm**. El despliegue cloud
+queda pendiente de configurar el clúster de destino y las credenciales de despliegue.
