@@ -162,3 +162,133 @@ Las colecciones de endpoints se encuentran organizadas por microservicio en el d
 - Postman
 - Git
 - GitHub
+
+---
+
+## Docker Swarm
+
+El archivo [docker-compose.yml](docker-compose.yml) define los cuatro microservicios, una red
+overlay para la comunicación entre ellos y un volumen persistente local por base de datos.
+
+### Requisitos
+
+- Docker Engine o Docker Desktop con Linux containers.
+- Las imágenes locales deben estar disponibles en los nodos del clúster.
+
+### 1. Construir las imágenes
+
+Desde la raíz del repositorio:
+
+```bash
+bash scripts/build-images.sh
+```
+
+Las imágenes creadas son:
+
+- `recetaya/auth:local`
+- `recetaya/recetas:local`
+- `recetaya/inventario:local`
+- `recetaya/dispensacion:local`
+
+### 2. Inicializar el nodo manager
+
+Ejecutar en el equipo que será el primer manager:
+
+```bash
+bash scripts/swarm-init-manager.sh
+```
+
+El script muestra la dirección del manager y el token necesario para unir workers.
+El estado del clúster se puede consultar con:
+
+```bash
+docker node ls
+```
+
+### 3. Añadir nodos worker
+
+Ejecutar en cada equipo que será worker. Sustituir los valores mostrados por
+`swarm-init-manager.sh`:
+
+```bash
+bash scripts/swarm-add-worker.sh <IP_MANAGER>:2377 <WORKER_TOKEN>
+```
+
+Para confirmar que los nodos están unidos:
+
+```bash
+docker node ls
+```
+
+Puede añadirse otro manager con:
+
+```bash
+docker swarm join-token manager
+```
+
+El comando resultante debe ejecutarse en el equipo que se desea convertir en manager.
+
+### 4. Desplegar el stack
+
+Desde un nodo manager:
+
+```bash
+bash scripts/swarm-deploy.sh
+```
+
+También puede desplegarse directamente con:
+
+```bash
+docker stack deploy -c docker-compose.yml recetaya
+```
+
+Comprobaciones:
+
+```bash
+docker stack services recetaya
+docker stack ps recetaya
+```
+
+Los servicios quedan publicados en:
+
+- Auth: `http://localhost:8081/api/usuarios`
+- Recetas: `http://localhost:8082/api/recetas`
+- Inventario: `http://localhost:8083/api/inventario`
+- Dispensación: `http://localhost:8084/api/dispensaciones`
+
+### 5. Escalar servicios
+
+Ejemplo para aumentar a tres réplicas de recetas:
+
+```bash
+bash scripts/swarm-scale.sh recetas 3
+```
+
+Ejemplo para reducir a una réplica:
+
+```bash
+bash scripts/swarm-scale.sh recetas 1
+```
+
+Servicios admitidos por el script:
+
+- `auth`
+- `recetas`
+- `inventario`
+- `dispensacion`
+
+Comprobación del escalado:
+
+```bash
+docker service ps recetaya_recetas
+docker service ls
+```
+
+### Consideraciones de persistencia
+
+H2 usa volúmenes Docker locales. Para una demostración de disponibilidad,
+los servicios pueden replicarse, pero las réplicas pueden tener bases locales
+independientes si se ejecutan en nodos distintos. Para datos compartidos en
+producción debe utilizarse una base externa, por ejemplo PostgreSQL o un
+servicio administrado. Esta separación evita corrupción y permite escalar sin
+que múltiples réplicas escriban simultáneamente el mismo archivo H2.

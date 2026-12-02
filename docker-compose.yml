@@ -1,0 +1,64 @@
+version: "3.9"
+
+services:
+  auth:
+    image: ${AUTH_IMAGE:-recetaya/auth:local}
+    ports:
+      - "8081:8081"
+    volumes:
+      - auth-data:/app/data
+    networks:
+      - recetaya
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  recetas:
+    image: ${RECETAS_IMAGE:-recetaya/recetas:local}
+    ports:
+      - "8082:8082"
+    volumes:
+      - recetas-data:/app/data
+    networks:
+      - recetaya
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  inventario:
+    image: ${INVENTARIO_IMAGE:-recetaya/inventario:local}
+    ports:
+      - "8083:8083"
+    volumes:
+      - inventario-data:/app/data
+    networks:
+      - recetaya
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  dispensacion:
+    image: ${DISPENSACION_IMAGE:-recetaya/dispensacion:local}
+    ports:
+      - "8084:8084"
+    volumes:
+      - dispensacion-data:/app/data
+    networks:
+      - recetaya
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+networks:
+  recetaya:
+    driver: overlay
+
+volumes:
+  auth-data:
+  recetas-data:
+  inventario-data:
+  dispensacion-data:
