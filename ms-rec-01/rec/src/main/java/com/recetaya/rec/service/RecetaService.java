@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import org.springframework.beans.factory.annotation.Value;
 
 import com.recetaya.rec.dto.ReservaItemDTO;
 import com.recetaya.rec.dto.ReservaRequestDTO;
@@ -17,9 +18,15 @@ import com.recetaya.rec.repository.RecetaRepository;
 public class RecetaService {
 
     private final RecetaRepository recetaRepository;
+    private final RestClient inventarioClient;
 
-    public RecetaService(RecetaRepository recetaRepository) {
+    public RecetaService(
+            RecetaRepository recetaRepository,
+            @Value("${services.inventario.base-url:http://localhost:8083}") String inventarioBaseUrl) {
         this.recetaRepository = recetaRepository;
+        this.inventarioClient = RestClient.builder()
+                .baseUrl(inventarioBaseUrl)
+                .build();
     }
 
     public List<Receta> listarRecetas() {
@@ -56,11 +63,9 @@ public class RecetaService {
 
         request.setItems(items);
 
-        RestClient restClient = RestClient.create();
-
         try {
-            restClient.post()
-                    .uri("http://localhost:8083/api/inventario/reservas")
+            inventarioClient.post()
+                    .uri("/api/inventario/reservas")
                     .body(request)
                     .retrieve()
                     .body(String.class);

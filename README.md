@@ -167,8 +167,15 @@ Las colecciones de endpoints se encuentran organizadas por microservicio en el d
 
 ## Docker Swarm
 
-El archivo [docker-compose.yml](docker-compose.yml) define los cuatro microservicios, una red
-overlay para la comunicación entre ellos y un volumen persistente local por base de datos.
+El archivo [docker-compose.yml](docker-compose.yml) define los cuatro microservicios y una red
+overlay para la comunicación entre ellos. Para esta demostración local de Swarm, configura H2
+en memoria en cada réplica; los datos son temporales y no se comparten entre réplicas.
+Las llamadas entre microservicios usan los nombres DNS de Swarm (`inventario` y `recetas`);
+al ejecutar directamente con Maven, se mantienen por defecto las URLs `localhost`.
+
+La configuración en memoria permite escalar réplicas sin que varios procesos abran el mismo
+archivo H2. Los datos se pierden al reiniciar una tarea. No es una configuración de persistencia
+para producción; en un despliegue real se debe usar una base de datos compartida.
 
 ### Requisitos
 
@@ -284,11 +291,6 @@ docker service ps recetaya_recetas
 docker service ls
 ```
 
-### Consideraciones de persistencia
-
-H2 usa volúmenes Docker locales. Para una demostración de disponibilidad,
-los servicios pueden replicarse, pero las réplicas pueden tener bases locales
-independientes si se ejecutan en nodos distintos. Para datos compartidos en
-producción debe utilizarse una base externa, por ejemplo PostgreSQL o un
-servicio administrado. Esta separación evita corrupción y permite escalar sin
-que múltiples réplicas escriban simultáneamente el mismo archivo H2.
+En esta demostración cada réplica tiene su propia base H2 en memoria. Comprueba disponibilidad
+y escalado, pero no uses este modo para demostrar persistencia o consistencia de datos entre
+réplicas.

@@ -3,6 +3,7 @@ package com.recetaya.disp.service;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import com.recetaya.disp.model.Dispensacion;
@@ -16,9 +17,20 @@ import com.recetaya.disp.exception.DispensacionException;
 public class DispensacionService {
 
     private final DispensacionRepository dispensacionRepository;
+    private final RestClient inventarioClient;
+    private final RestClient recetasClient;
 
-    public DispensacionService(DispensacionRepository dispensacionRepository) {
+    public DispensacionService(
+            DispensacionRepository dispensacionRepository,
+            @Value("${services.inventario.base-url:http://localhost:8083}") String inventarioBaseUrl,
+            @Value("${services.recetas.base-url:http://localhost:8082}") String recetasBaseUrl) {
         this.dispensacionRepository = dispensacionRepository;
+        this.inventarioClient = RestClient.builder()
+                .baseUrl(inventarioBaseUrl)
+                .build();
+        this.recetasClient = RestClient.builder()
+                .baseUrl(recetasBaseUrl)
+                .build();
     }
 
     public List<Dispensacion> listarDispensaciones() {
@@ -64,25 +76,21 @@ public class DispensacionService {
 
     public String listarReservas() {
 
-        RestClient restClient = RestClient.create();
-
-        return restClient.get()
-               .uri("http://localhost:8083/api/inventario/reservas")
+        return inventarioClient.get()
+               .uri("/api/inventario/reservas")
                .retrieve()
                .body(String.class);
     }
 
     public Dispensacion dispensacionReceta(Long idReceta, Long idFarmaceutico) {
 
-        RestClient restClient = RestClient.create();
-
-        restClient.put()
-               .uri("http://localhost:8083/api/inventario/reservas/receta/{idReceta}/dispensar", idReceta)
+        inventarioClient.put()
+               .uri("/api/inventario/reservas/receta/{idReceta}/dispensar", idReceta)
                .retrieve()
                .body(String.class);
 
-        restClient.put()
-               .uri("http://localhost:8082/api/recetas/{idReceta}/estado/DISPENSADA", idReceta)
+        recetasClient.put()
+               .uri("/api/recetas/{idReceta}/estado/DISPENSADA", idReceta)
                .retrieve()
                .body(String.class);
 
