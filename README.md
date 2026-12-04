@@ -365,17 +365,17 @@ El workflow [ci-cd.yml](.github/workflows/ci-cd.yml) automatiza:
 
 1. Compilación y pruebas Maven.
 2. Validación de funciones Python y scripts Bash.
-3. Construcción de imágenes Docker para los cuatro microservicios.
+3. Construcción y publicación de imágenes Docker privadas en GitHub Container Registry (GHCR).
 4. Despliegue de los cuatro servicios en el Docker Swarm de AWS.
 
 El job de pruebas se ejecuta en pull requests y pushes a las ramas indicadas.
 El despliegue corre solo en pushes a `main`, `develop` o `docker`, después de pasar las pruebas.
 
-El despliegue se ejecuta en un runner autoalojado instalado en el manager EC2. Las imágenes se
-construyen localmente allí y [docker-compose-cloud.yml](docker-compose-cloud.yml) fija los
-servicios al manager. Esto permite a Recetas e Inventario comunicarse en la red overlay y prepara
-los endpoints para la integración con Lambda y SQS. Este flujo no requiere ECR, credenciales AWS
-en GitHub ni acceso OIDC.
+El despliegue se ejecuta en un runner autoalojado instalado en el manager EC2. El runner publica
+las imágenes privadas en GHCR utilizando el `GITHUB_TOKEN` de corta duración del workflow y
+despliega con `--with-registry-auth`, permitiendo que el worker descargue sus imágenes. Auth,
+Recetas e Inventario se ubican en el manager; Dispensación se ubica en el worker. Este flujo no
+requiere ECR, credenciales AWS en GitHub ni acceso OIDC.
 
 ### Registrar el runner en el manager EC2
 
@@ -422,7 +422,7 @@ registro que GitHub entrega al configurar el runner.
 
 ## Configuración del entorno AWS
 
-Para completar el despliegue cloud se requiere:
+Configuración y validación cloud:
 
 1. Configurar las instancias EC2 y el clúster Docker Swarm.
 2. Registrar el runner autoalojado en el manager EC2 para el pipeline.
@@ -430,8 +430,8 @@ Para completar el despliegue cloud se requiere:
 4. Desplegar Lambda de reservas y asociarla a SQS con `ReportBatchItemFailures`.
 5. Crear el usuario técnico con rol `SERVICIO_RESERVAS`.
 6. Desplegar Lambda Authorizer con la misma clave JWT de los microservicios.
-7. Configurar API Gateway mediante los scripts incluidos.
-8. Crear `/etc/recetaya/deploy.env` en el manager y validar el flujo completo en AWS.
+7. Configurar API Gateway mediante una integración privada.
+8. Desplegar y validar los servicios en manager y worker desde GHCR.
 
 Los roles IAM deben limitarse a los recursos y operaciones necesarios.
 
@@ -456,8 +456,11 @@ Se realizaron las siguientes validaciones locales:
 - Construcción de las cuatro imágenes Docker.
 - Despliegue local de los cuatro servicios en Docker Swarm.
 - Escalamiento de Recetas de una a tres réplicas y retorno a una réplica.
+- En AWS: CI/CD y despliegue de los cuatro servicios en Swarm.
+- En AWS: flujo de reserva SQS → Lambda → Inventario con resultado `STOCK_RESERVADO`.
 
-La ejecución real de CI/CD, la integración automática de SQS con Lambda, API Gateway y el despliegue multinodo en AWS quedan pendientes de validación cloud.
+La integración de API Gateway y la nueva distribución de imágenes entre los nodos manager y worker
+deben validarse en AWS después de actualizar el workflow.
 
 ---
 

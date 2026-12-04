@@ -2,7 +2,7 @@ version: "3.9"
 
 services:
   auth:
-    image: recetaya/auth:${IMAGE_SHA}
+    image: ghcr.io/zzzzouv/recetaya-auth:${IMAGE_SHA}
     ports:
       - "8081:8081"
     environment:
@@ -19,7 +19,7 @@ services:
         condition: on-failure
 
   recetas:
-    image: recetaya/recetas:${IMAGE_SHA}
+    image: ghcr.io/zzzzouv/recetaya-recetas:${IMAGE_SHA}
     ports:
       - "8082:8082"
     environment:
@@ -40,7 +40,7 @@ services:
         condition: on-failure
 
   inventario:
-    image: recetaya/inventario:${IMAGE_SHA}
+    image: ghcr.io/zzzzouv/recetaya-inventario:${IMAGE_SHA}
     ports:
       - "8083:8083"
     environment:
@@ -57,7 +57,7 @@ services:
         condition: on-failure
 
   dispensacion:
-    image: recetaya/dispensacion:${IMAGE_SHA}
+    image: ghcr.io/zzzzouv/recetaya-dispensacion:${IMAGE_SHA}
     ports:
       - "8084:8084"
     environment:
@@ -71,7 +71,7 @@ services:
       replicas: 1
       placement:
         constraints:
-          - node.role == manager
+          - node.role == worker
       restart_policy:
         condition: on-failure
 

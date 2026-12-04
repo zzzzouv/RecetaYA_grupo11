@@ -63,6 +63,9 @@ jobs:
       )
     runs-on: [self-hosted, linux, x64, recetaya-manager]
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
     concurrency:
       group: recetaya-cloud-deploy
       cancel-in-progress: false
@@ -75,17 +78,31 @@ jobs:
           test "$(docker info --format '{{.Swarm.LocalNodeState}}')" = "active"
           test "$(docker info --format '{{.Swarm.ControlAvailable}}')" = "true"
 
-      - name: Build auth image on manager
-        run: docker build -t "recetaya/auth:${GITHUB_SHA}" ./ms-auth-01/auth
+      - name: Authenticate to GitHub Container Registry
+        env:
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin
 
-      - name: Build recipes image on manager
-        run: docker build -t "recetaya/recetas:${GITHUB_SHA}" ./ms-rec-01/rec
+      - name: Build and push auth image
+        run: |
+          docker build -t "ghcr.io/zzzzouv/recetaya-auth:${GITHUB_SHA}" ./ms-auth-01/auth
+          docker push "ghcr.io/zzzzouv/recetaya-auth:${GITHUB_SHA}"
 
-      - name: Build inventory image on manager
-        run: docker build -t "recetaya/inventario:${GITHUB_SHA}" ./ms-inv-01/inv
+      - name: Build and push recipes image
+        run: |
+          docker build -t "ghcr.io/zzzzouv/recetaya-recetas:${GITHUB_SHA}" ./ms-rec-01/rec
+          docker push "ghcr.io/zzzzouv/recetaya-recetas:${GITHUB_SHA}"
 
-      - name: Build dispensing image on manager
-        run: docker build -t "recetaya/dispensacion:${GITHUB_SHA}" ./ms-disp-01/disp
+      - name: Build and push inventory image
+        run: |
+          docker build -t "ghcr.io/zzzzouv/recetaya-inventario:${GITHUB_SHA}" ./ms-inv-01/inv
+          docker push "ghcr.io/zzzzouv/recetaya-inventario:${GITHUB_SHA}"
+
+      - name: Build and push dispensing image
+        run: |
+          docker build -t "ghcr.io/zzzzouv/recetaya-dispensacion:${GITHUB_SHA}" ./ms-disp-01/disp
+          docker push "ghcr.io/zzzzouv/recetaya-dispensacion:${GITHUB_SHA}"
 
       - name: Deploy services to Swarm
         env:
@@ -98,7 +115,8 @@ jobs:
           set +a
 
           docker stack deploy \
-            --resolve-image never \
+            --with-registry-auth \
+            --resolve-image always \
             -c docker-compose-cloud.yml \
             recetaya-cloud
           docker stack services recetaya-cloud
