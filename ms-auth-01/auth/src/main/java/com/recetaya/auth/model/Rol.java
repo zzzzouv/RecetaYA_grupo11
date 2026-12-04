@@ -2,5 +2,7 @@ package com.recetaya.auth.model;
 
 public enum Rol {
     MEDICO,
-    FARMACEUTICO
+    FARMACEUTICO,
+    ADMIN,
+    SERVICIO_RESERVAS
 }

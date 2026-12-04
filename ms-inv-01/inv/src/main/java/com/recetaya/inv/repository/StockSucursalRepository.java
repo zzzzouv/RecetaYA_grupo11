@@ -1,19 +1,40 @@
 package com.recetaya.inv.repository;
 
-import com.recetaya.inv.model.StockSucursal;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.stereotype.Repository;
+import java.util.List;
 import java.util.Optional;
 
-@Repository // Le avisa a Spring que este es un componente de acceso a datos
-public interface StockSucursalRepository extends JpaRepository<StockSucursal, Long> {
+import jakarta.persistence.LockModeType;
 
-    // Al extender de JpaRepository, ya tienes gratis los métodos:
-    // save(), id(), findAll(), deleteById(), etc.
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
 
-    // Consulta personalizada automática para buscar stock por medicamento y sucursal
-    Optional<StockSucursal> findByMedicamentoIdMedicamentoAndSucursalIdSucursal(Long idMedicamento, Long idSucursal);
+import com.recetaya.inv.model.StockSucursal;
 
-    // Listar todo el stock de una sucursal
-    java.util.List<StockSucursal> findBySucursalIdSucursal(Long idSucursal);
+@Repository
+public interface StockSucursalRepository
+        extends JpaRepository<StockSucursal, Long> {
+
+    Optional<StockSucursal>
+        findByMedicamentoIdMedicamentoAndSucursalIdSucursal(
+            Long idMedicamento,
+            Long idSucursal
+        );
+
+    List<StockSucursal> findBySucursalIdSucursal(
+            Long idSucursal
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT s FROM StockSucursal s
+        WHERE s.medicamento.idMedicamento = :idMedicamento
+        AND s.sucursal.idSucursal = :idSucursal
+        """)
+    Optional<StockSucursal> buscarParaReserva(
+            @Param("idMedicamento") Long idMedicamento,
+            @Param("idSucursal") Long idSucursal
+    );
 }

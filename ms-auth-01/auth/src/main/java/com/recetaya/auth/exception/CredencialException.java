@@ -1,8 +1,11 @@
 package com.recetaya.auth.exception;
 
-public class CredencialException extends RuntimeException {
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ResponseStatus;
 
+@ResponseStatus(HttpStatus.UNAUTHORIZED)
+public class CredencialException extends RuntimeException {
     public CredencialException() {
-        super("Contraseña incorrecta");
+        super("Credenciales incorrectas");
     }
 }
