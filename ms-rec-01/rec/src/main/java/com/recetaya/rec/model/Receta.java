@@ -32,6 +32,8 @@ public class Receta {
     @Enumerated(EnumType.STRING)
     private EstadoReceta estado;
 
+    private Boolean reservaPublicada = false;
+
     @OneToMany(
         mappedBy = "receta",
         cascade = CascadeType.ALL,

@@ -1,6 +1,7 @@
+
 # RecetaYA - Microservicios
 
-La solución está construida con una arquitectura basada en microservicios utilizando **Java y Spring Boot**.
+La solución está construida con una arquitectura basada en microservicios utilizando **Java, Spring Boot, Docker y AWS**.
 
 ## Integrantes
 
@@ -12,32 +13,37 @@ La solución está construida con una arquitectura basada en microservicios util
 El repositorio utiliza:
 
 - `main`
-- `develop` (los cambios se integran mediante Pull Request)
-- `feature/*` (ramas de desarrollo)
+- `develop` (integración mediante Pull Request).
+- `feature/*` (ramas de desarrollo).
 
 ---
 
 ## Resumen del caso
 
-RecetaYa es una cadena de farmacias que busca digitalizar el proceso de emisión, reserva y dispensación de recetas médicas.
+RecetaYA es una cadena de farmacias que busca digitalizar el proceso de emisión, reserva y dispensación de recetas médicas.
 
 El sistema permite:
 
-- Registrar usuarios con roles médicos y farmacéuticos.
-- Emitir recetas médicas.
-- Consultar recetas y sus medicamentos.
+- Registrar y autenticar usuarios.
+- Emitir y consultar recetas médicas.
 - Reservar stock de medicamentos.
 - Dispensar recetas.
-- Mantener separados los distintos procesos mediante microservicios.
+- Procesar reservas de manera síncrona o asíncrona.
+- Proteger los endpoints mediante JWT y autorización por roles.
 
-Los roles principales son:
+### Roles
 
-- `MEDICO`
-- `FARMACEUTICO`
+- `ADMIN`: administración de usuarios.
+- `MEDICO`: emisión y gestión de recetas.
+- `FARMACEUTICO`: gestión de inventario y dispensación.
+- `SERVICIO_RESERVAS`: comunicación interna de Lambda con los microservicios.
 
-Las recetas se registran inicialmente con el estado:
+### Estados de una receta
 
-`PENDIENTE_RESERVA`
+- `PENDIENTE_RESERVA`: receta creada.
+- `STOCK_RESERVADO`: medicamentos reservados correctamente.
+- `SIN_STOCK`: inventario insuficiente.
+- `DISPENSADA`: proceso finalizado.
 
 ---
 
@@ -46,106 +52,388 @@ Las recetas se registran inicialmente con el estado:
 El sistema está dividido en cuatro microservicios principales.
 
 ### MS-AUTH-01
-Encargado de la gestión de usuarios, roles y autenticación simulada.
 
-Funciones principales:
+Encargado de la gestión de usuarios y autenticación.
 
 - CRUD de usuarios.
-- Roles `MEDICO` y `FARMACEUTICO`.
-- Login simulado.
-- Validación de roles mediante `X-ROLE`.
-- Manejo de errores.
-- Persistencia con H2.
+- Autenticación mediante JWT.
+- Contraseñas protegidas con BCrypt.
+- Autorización mediante roles.
+- Creación inicial del administrador mediante variables de entorno.
+- Manejo de errores y persistencia con H2.
 - Puerto: `8081`
 - URL base: `http://localhost:8081/api/usuarios`
 
 ### MS-REC-01
-Encargado de la creación y gestión de recetas médicas.
 
-Funciones principales:
+Encargado de la creación y gestión de recetas médicas.
 
 - CRUD de recetas.
 - Registro de medicamentos y cantidades.
 - Estado inicial automático `PENDIENTE_RESERVA`.
 - Consulta de recetas por estado.
-- Validación para que solo `MEDICO` pueda emitir recetas.
-- Manejo de errores.
-- Persistencia con H2.
+- Validación de permisos mediante JWT.
+- Publicación de solicitudes de reserva en Amazon SQS.
+- Reintento automático de publicaciones pendientes.
+- Validación de transiciones entre estados.
+- Manejo de errores y persistencia con H2.
 - Puerto: `8082`
 - URL base: `http://localhost:8082/api/recetas`
 
 ### MS-INV-01
-Encargado de la gestión de medicamentos, stock y reserva de inventario.
 
-Funciones principales:
+Encargado de la gestión de medicamentos e inventario.
 
-- CRUD de medicamentos.
-- Consulta de disponibilidad y stock por sucursal.
+- Gestión de medicamentos y stock por sucursal.
+- Consulta de disponibilidad.
 - Reserva de stock para recetas médicas.
+- Prevención de reservas duplicadas mediante idempotencia.
+- Control transaccional y bloqueo de registros durante las reservas.
 - Descuento definitivo de stock tras dispensación.
-- Manejo de errores.
-- Persistencia con H2.
+- Manejo de errores y persistencia con H2.
 - Puerto: `8083`
 - URL base: `http://localhost:8083/api/inventario`
 
 ### MS-DISP-01
-Encargado del proceso de dispensación de recetas por parte del farmacéutico.
 
-Funciones principales:
+Encargado del proceso de dispensación de recetas.
 
-- Registro y gestión de dispensaciones de recetas médicas.
-- Validación de rol mediante `X-ROLE` (solo `FARMACEUTICO`).
-- Validación de estado de receta previa a dispensación (`STOCK_RESERVADO`).
-- Cierre de ciclo: actualización a estado `DISPENSADA`.
-- Manejo de errores.
-- Persistencia con H2.
+- Registro y gestión de dispensaciones.
+- Acceso exclusivo para el rol `FARMACEUTICO`.
+- Validación de identidad mediante JWT.
+- Validación del estado `STOCK_RESERVADO`.
+- Comunicación autenticada con Recetas e Inventario.
+- Actualización al estado `DISPENSADA`.
+- Manejo de errores y persistencia con H2.
 - Puerto: `8084`
 - URL base: `http://localhost:8084/api/dispensaciones`
 
 ---
 
-## Guía de Ejecución
+## Seguridad JWT
+
+Se reemplazó la autenticación simulada mediante `X-ROLE` por autenticación real utilizando Spring Security y JWT con firma HS256.
+
+Los microservicios validan la firma, vigencia, emisor y permisos del usuario.
+
+### Iniciar sesión
+
+POST `/api/usuarios/login`
+
+```json
+{
+    "email": "admin@recetaya.cl",
+    "contrasena": "TU_CONTRASENA"
+}
+```
+
+El servicio devuelve un token JWT que debe enviarse en las solicitudes protegidas mediante la cabecera:
+
+```text
+Authorization: Bearer <TOKEN>
+```
+
+Los cuatro microservicios deben utilizar la misma variable `JWT_SECRET`.
+
+Las contraseñas y claves JWT no deben almacenarse en el repositorio.
+
+---
+
+## Procesamiento asíncrono con Amazon SQS y AWS Lambda
+
+El sistema admite dos modos de reserva:
+
+- `sync`: comunicación directa entre Recetas e Inventario.
+- `sqs`: procesamiento asíncrono mediante Amazon SQS y AWS Lambda.
+
+### Flujo asíncrono
+
+1. El médico emite una receta.
+2. Recetas registra el estado `PENDIENTE_RESERVA`.
+3. Se publica una solicitud de reserva en Amazon SQS.
+4. AWS Lambda consume el mensaje y solicita la reserva a Inventario.
+5. Inventario verifica y reserva los medicamentos disponibles.
+6. Lambda actualiza la receta a `STOCK_RESERVADO` o `SIN_STOCK`.
+7. El farmacéutico puede dispensar la receta reservada.
+
+Se incorporó recuperación automática de publicaciones pendientes, prevención de reservas duplicadas y manejo de errores parciales en Lambda.
+
+La función se encuentra en:
+
+`lambda/reserva-stock/lambda_function.py`
+
+---
+
+## API Gateway
+
+Se incorporaron scripts para configurar Amazon API Gateway como punto de entrada a los microservicios.
+
+La protección se realiza mediante un Lambda Authorizer que valida los tokens JWT antes de permitir el acceso a las rutas protegidas.
+
+El endpoint de login permanece público.
+
+Archivos asociados:
+
+- `scripts/setup-api-gateway.sh`
+- `scripts/setup-api-authorizer.sh`
+- `scripts/api-gateway.env.example`
+- `lambda/jwt-authorizer/lambda_function.py`
+
+Los microservicios mantienen sus propias validaciones de seguridad y autorización por roles.
+
+---
+
+## Guía de ejecución
 
 ### 1. Clonar el repositorio
-git clone <URL>
 
-### 2. Compilar y Validar
-Desde la raíz del proyecto (~/RecetaYA_grupo11) ejecutar:
-mvn clean test 
-mvn clean package
+```bash
+git clone <URL_REPOSITORIO>
+```
 
-### 3. Levantar los Microservicios
-Ejecutar cada microservicio en una terminal independiente.
+### 2. Compilar y validar
 
-Ejemplo:
-cd "ms-auth-01/auth" o "ms-rec-01/rec" etc..
-./mvnw spring-boot:run
+Desde la raíz del proyecto:
 
-Repetir el proceso para cada microservicio.
+```bash
+mvn clean verify
+```
 
-#### Puertos
--ms-auth-01: 8081
--ms-rec-01: 8082
--ms-inv-01: 8083
--ms-disp-01: 8084
+### 3. Configurar variables de entorno
 
-#### Configuración JDBC de cada servicio
--ms-auth-01: jdbc:h2:file:./data/authdb
--ms-rec-01: jdbc:h2:file:./data/recetasdb
--ms-inv-01: jdbc:h2:file:./data/inventariodb
--ms-disp-01: jdbc:h2:file:./data/dispensaciondb
+En cada terminal que ejecutará un microservicio:
 
-La consola H2 de cada microservicio se encuentra en:
-http://localhost:<puerto>/h2-console
+```bash
+read -s -p "Clave JWT: " JWT_SECRET
+echo
+export JWT_SECRET
+```
 
-### 4. Pruebas con Postman
-Las colecciones de endpoints se encuentran organizadas por microservicio en el directorio postman/.
+Utilizar la misma clave segura de al menos 32 caracteres ASCII en los cuatro servicios.
 
-#### Cómo importarlas:
-1. Abrir Postman.
-2. Seleccionar Import.
-3. Buscar y seleccionar el archivo .postman_collection.json correspondiente en el directorio postman/.
-4. Importar cada una de las 4 colecciones.
+Para Autenticación, configurar adicionalmente:
+
+```bash
+export ADMIN_EMAIL=admin@recetaya.cl
+
+read -s -p "Password administrador: " ADMIN_PASSWORD
+echo
+export ADMIN_PASSWORD
+```
+
+### 4. Levantar los microservicios
+
+Ejecutar cada servicio en una terminal independiente, desde su directorio correspondiente:
+
+| Microservicio | Directorio | Puerto |
+|---|---|---|
+| Auth | `ms-auth-01/auth` | 8081 |
+| Recetas | `ms-rec-01/rec` | 8082 |
+| Inventario | `ms-inv-01/inv` | 8083 |
+| Dispensación | `ms-disp-01/disp` | 8084 |
+
+```bash
+mvn spring-boot:run
+```
+
+Por defecto se utiliza el modo de reserva síncrono y persistencia local con H2.
+
+### 5. Pruebas con Postman
+
+Las colecciones de endpoints se encuentran en el directorio `postman/`.
+
+Importar las colecciones y actualizar las solicitudes protegidas para utilizar Bearer Token en lugar de `X-ROLE`.
+
+---
+
+## Variables de entorno
+
+| Variable | Descripción |
+|---|---|
+| `JWT_SECRET` | Clave compartida para firmar y validar JWT. |
+| `ADMIN_EMAIL` | Correo del administrador inicial. |
+| `ADMIN_PASSWORD` | Contraseña del administrador inicial. |
+| `RESERVA_MODE` | Modo de reserva: `sync` o `sqs`. |
+| `AWS_REGION` | Región de AWS. |
+| `SQS_QUEUE_URL` | URL de la cola SQS. |
+| `SQS_ENDPOINT` | Endpoint opcional para emulación local. |
+| `AUTH_SERVICE_URL` | URL del servicio de autenticación para Lambda. |
+| `RECETAS_SERVICE_URL` | URL del servicio de recetas. |
+| `INVENTARIO_SERVICE_URL` | URL del servicio de inventario. |
+| `SERVICE_EMAIL` | Correo del usuario técnico de Lambda. |
+| `SERVICE_PASSWORD` | Contraseña del usuario técnico. |
+
+Se incluyen archivos `.env.example` como referencia de configuración.
+
+---
+
+## Docker Swarm
+
+El archivo [docker-compose.yml](docker-compose.yml) define los cuatro microservicios y una red overlay para la comunicación interna.
+
+Los servicios utilizan los nombres DNS de Swarm para comunicarse entre sí.
+
+### Requisitos
+
+- Docker Engine o Docker Desktop con Linux containers.
+- Imágenes disponibles en los nodos del clúster.
+- Variables de entorno de seguridad configuradas.
+
+### 1. Construir las imágenes
+
+```bash
+bash scripts/build-images.sh
+```
+
+Imágenes generadas:
+
+- `recetaya/auth:local`
+- `recetaya/recetas:local`
+- `recetaya/inventario:local`
+- `recetaya/dispensacion:local`
+
+### 2. Inicializar el manager
+
+```bash
+bash scripts/swarm-init-manager.sh
+docker node ls
+```
+
+### 3. Añadir nodos worker
+
+Ejecutar en cada equipo que será worker:
+
+```bash
+bash scripts/swarm-add-worker.sh <IP_MANAGER>:2377 <WORKER_TOKEN>
+```
+
+Los tokens de incorporación deben mantenerse privados.
+
+### 4. Desplegar el stack
+
+Configurar previamente `JWT_SECRET`, `ADMIN_EMAIL` y `ADMIN_PASSWORD`.
+
+Para una prueba local:
+
+```bash
+export RESERVA_MODE=sync
+
+bash scripts/swarm-deploy.sh recetaya
+```
+
+Comprobar el estado:
+
+```bash
+docker stack services recetaya
+docker stack ps recetaya
+```
+
+### 5. Escalar servicios
+
+Aumentar a tres réplicas de Recetas:
+
+```bash
+bash scripts/swarm-scale.sh recetas 3
+```
+
+Reducir a una réplica:
+
+```bash
+bash scripts/swarm-scale.sh recetas 1
+```
+
+Comprobar el escalamiento:
+
+```bash
+docker service ls
+docker service ps recetaya_recetas
+```
+
+### Consideraciones de persistencia
+
+Docker Swarm utiliza H2 en memoria para esta demostración académica.
+
+Cada réplica tiene su propia base de datos, por lo que los datos no se comparten y se pierden al reiniciar los contenedores.
+
+Para operaciones funcionales se recomienda mantener una réplica por servicio. Un entorno productivo requiere una base de datos compartida.
+
+---
+
+## CI/CD con GitHub Actions y AWS
+
+El workflow [ci-cd.yml](.github/workflows/ci-cd.yml) automatiza:
+
+1. Compilación y pruebas Maven.
+2. Validación de funciones Python y scripts Bash.
+3. Construcción de las cuatro imágenes Docker.
+4. Publicación de imágenes en Amazon ECR.
+5. Despliegue automatizado en EC2 mediante AWS Systems Manager (SSM).
+
+Las ramas `feature/*` ejecutan las validaciones sin publicar imágenes.
+
+Las ramas `main`, `develop` y `docker` permiten publicar imágenes en ECR.
+
+El despliegue automático se habilita únicamente desde `main` mediante `ENABLE_DEPLOY=true`.
+
+Las imágenes se etiquetan utilizando el SHA del commit.
+
+### Variables requeridas en GitHub Actions
+
+| Variable | Descripción |
+|---|---|
+| `AWS_ROLE_ARN` | Rol OIDC para publicar en ECR. |
+| `AWS_REGION` | Región AWS. |
+| `ECR_REPOSITORY` | Repositorio ECR. |
+| `AWS_DEPLOY_ROLE_ARN` | Rol OIDC para ejecutar SSM. |
+| `EC2_INSTANCE_ID` | ID de la instancia manager. |
+| `ENABLE_DEPLOY` | Habilita el despliegue automático. |
+
+El workflow utiliza OIDC, evitando almacenar claves de acceso AWS en GitHub.
+
+El script `scripts/deploy-ssm.sh` ejecuta el despliegue remoto utilizando las imágenes correspondientes al commit.
+
+---
+
+## Configuración del entorno AWS
+
+Para completar el despliegue cloud se requiere:
+
+1. Configurar las instancias EC2 y el clúster Docker Swarm.
+2. Configurar Amazon ECR y los roles IAM/OIDC.
+3. Crear la cola SQS y configurar sus permisos.
+4. Desplegar Lambda de reservas y asociarla a SQS con `ReportBatchItemFailures`.
+5. Crear el usuario técnico con rol `SERVICIO_RESERVAS`.
+6. Desplegar Lambda Authorizer con la misma clave JWT de los microservicios.
+7. Configurar API Gateway mediante los scripts incluidos.
+8. Configurar SSM y las variables de GitHub Actions.
+9. Crear `/etc/recetaya/deploy.env` en el manager utilizando `scripts/deploy.env.example` como referencia.
+10. Validar el flujo completo en AWS.
+
+Los roles IAM deben limitarse a los recursos y operaciones necesarios.
+
+Se recomienda configurar una cola de mensajes fallidos (DLQ), utilizar HTTPS y restringir el acceso directo a los microservicios para evitar el bypass de API Gateway.
+
+---
+
+## Pruebas realizadas
+
+Se realizaron las siguientes validaciones locales:
+
+- Compilación y pruebas Maven de los cuatro microservicios.
+- Autenticación JWT y autorización por roles.
+- Emisión, reserva y dispensación de recetas.
+- Publicación de mensajes SQS mediante ElasticMQ.
+- Recuperación automática de publicaciones fallidas.
+- Ejecución local de Lambda de reservas.
+- Prevención de reservas duplicadas.
+- Manejo de stock insuficiente.
+- Validación de tokens válidos, manipulados, expirados y roles no autorizados en Lambda Authorizer.
+- Validación de sintaxis de scripts Bash y funciones Python.
+- Construcción de las cuatro imágenes Docker.
+- Despliegue local de los cuatro servicios en Docker Swarm.
+- Escalamiento de Recetas de una a tres réplicas y retorno a una réplica.
+
+La ejecución real de CI/CD, la integración automática de SQS con Lambda, API Gateway y el despliegue multinodo en AWS quedan pendientes de validación cloud.
 
 ---
 
@@ -153,181 +441,23 @@ Las colecciones de endpoints se encuentran organizadas por microservicio en el d
 
 - Java 21
 - Spring Boot 4.1.1
+- Spring Security
+- JWT y BCrypt
 - Maven
 - Spring Web
 - Spring Data JPA
 - Hibernate
 - H2 Database
 - Lombok
+- Python
+- Docker y Docker Swarm
+- Amazon EC2
+- Amazon ECR
+- Amazon SQS
+- AWS Lambda
+- Amazon API Gateway
+- AWS Systems Manager
+- ElasticMQ
+- GitHub Actions
 - Postman
-- Git
-- GitHub
-
----
-
-## Docker Swarm
-
-El archivo [docker-compose.yml](docker-compose.yml) define los cuatro microservicios y una red
-overlay para la comunicación entre ellos. Para esta demostración local de Swarm, configura H2
-en memoria en cada réplica; los datos son temporales y no se comparten entre réplicas.
-Las llamadas entre microservicios usan los nombres DNS de Swarm (`inventario` y `recetas`);
-al ejecutar directamente con Maven, se mantienen por defecto las URLs `localhost`.
-
-La configuración en memoria permite escalar réplicas sin que varios procesos abran el mismo
-archivo H2. Los datos se pierden al reiniciar una tarea. No es una configuración de persistencia
-para producción; en un despliegue real se debe usar una base de datos compartida.
-
-### Requisitos
-
-- Docker Engine o Docker Desktop con Linux containers.
-- Las imágenes locales deben estar disponibles en los nodos del clúster.
-
-### 1. Construir las imágenes
-
-Desde la raíz del repositorio:
-
-```bash
-bash scripts/build-images.sh
-```
-
-Las imágenes creadas son:
-
-- `recetaya/auth:local`
-- `recetaya/recetas:local`
-- `recetaya/inventario:local`
-- `recetaya/dispensacion:local`
-
-### 2. Inicializar el nodo manager
-
-Ejecutar en el equipo que será el primer manager:
-
-```bash
-bash scripts/swarm-init-manager.sh
-```
-
-El script muestra la dirección del manager y el token necesario para unir workers.
-El estado del clúster se puede consultar con:
-
-```bash
-docker node ls
-```
-
-### 3. Añadir nodos worker
-
-Ejecutar en cada equipo que será worker. Sustituir los valores mostrados por
-`swarm-init-manager.sh`:
-
-```bash
-bash scripts/swarm-add-worker.sh <IP_MANAGER>:2377 <WORKER_TOKEN>
-```
-
-Para confirmar que los nodos están unidos:
-
-```bash
-docker node ls
-```
-
-Puede añadirse otro manager con:
-
-```bash
-docker swarm join-token manager
-```
-
-El comando resultante debe ejecutarse en el equipo que se desea convertir en manager.
-
-### 4. Desplegar el stack
-
-Desde un nodo manager:
-
-```bash
-bash scripts/swarm-deploy.sh
-```
-
-También puede desplegarse directamente con:
-
-```bash
-docker stack deploy -c docker-compose.yml recetaya
-```
-
-Comprobaciones:
-
-```bash
-docker stack services recetaya
-docker stack ps recetaya
-```
-
-Los servicios quedan publicados en:
-
-- Auth: `http://localhost:8081/api/usuarios`
-- Recetas: `http://localhost:8082/api/recetas`
-- Inventario: `http://localhost:8083/api/inventario`
-- Dispensación: `http://localhost:8084/api/dispensaciones`
-
-### 5. Escalar servicios
-
-Ejemplo para aumentar a tres réplicas de recetas:
-
-```bash
-bash scripts/swarm-scale.sh recetas 3
-```
-
-Ejemplo para reducir a una réplica:
-
-```bash
-bash scripts/swarm-scale.sh recetas 1
-```
-
-Servicios admitidos por el script:
-
-- `auth`
-- `recetas`
-- `inventario`
-- `dispensacion`
-
-Comprobación del escalado:
-
-```bash
-docker service ps recetaya_recetas
-docker service ls
-```
-
-En esta demostración cada réplica tiene su propia base H2 en memoria. Comprueba disponibilidad
-y escalado, pero no uses este modo para demostrar persistencia o consistencia de datos entre
-réplicas.
-
----
-
-## CI/CD con GitHub Actions y Amazon ECR
-
-El workflow [ci-cd.yml](.github/workflows/ci-cd.yml) ejecuta `mvn clean verify` en cada pull
-request dirigido a `main`, `develop` o `docker`. Al hacer push a esas ramas, y después de que
-las pruebas pasen, construye y publica las cuatro imágenes en un repositorio Amazon ECR. El
-workflow crea el repositorio ECR si todavía no existe.
-
-Las imágenes se etiquetan con el SHA del commit:
-
-- `auth-<commit>`
-- `recetas-<commit>`
-- `inventario-<commit>`
-- `dispensacion-<commit>`
-
-### Configuración inicial requerida en GitHub/AWS
-
-1. En AWS, configura el proveedor OIDC de GitHub (`token.actions.githubusercontent.com`) y un rol
-   que confíe en este repositorio. Restringe el `sub` del trust policy a
-   `repo:zzzzouv/RecetaYA_grupo11:ref:refs/heads/main`,
-   `repo:zzzzouv/RecetaYA_grupo11:ref:refs/heads/develop` y
-   `repo:zzzzouv/RecetaYA_grupo11:ref:refs/heads/docker`.
-2. Concede al rol `ecr:GetAuthorizationToken`, `ecr:DescribeRepositories`,
-   `ecr:CreateRepository`, `ecr:BatchCheckLayerAvailability`, `ecr:InitiateLayerUpload`,
-   `ecr:UploadLayerPart`, `ecr:CompleteLayerUpload` y `ecr:PutImage`. Limita los permisos de
-   publicación al repositorio `recetaya` cuando corresponda.
-3. En **Settings → Secrets and variables → Actions → Variables** del repositorio, define:
-   - `AWS_ROLE_ARN`: ARN del rol OIDC.
-   - `AWS_REGION`: región AWS donde estará ECR.
-   - `ECR_REPOSITORY`: `recetaya`.
-4. Haz push a `docker`, `develop` o `main` y revisa la ejecución en la pestaña **Actions**.
-
-El workflow usa OIDC; no guarda claves de acceso AWS en el repositorio. Esta etapa prueba,
-construye y publica imágenes, pero **todavía no despliega a EC2/Swarm**. El despliegue cloud
-queda pendiente de configurar el clúster de destino y las credenciales de despliegue.
+- Git y GitHub

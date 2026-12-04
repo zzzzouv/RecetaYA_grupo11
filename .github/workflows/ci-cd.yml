@@ -6,6 +6,7 @@ on:
       - main
       - develop
       - docker
+      - "feature/**"
   pull_request:
     branches:
       - main
@@ -21,6 +22,7 @@ jobs:
     name: Build and test microservices
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -35,18 +37,46 @@ jobs:
       - name: Build and test Maven modules
         run: mvn --batch-mode --no-transfer-progress clean verify
 
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate Lambda functions
+        run: |
+          python -m py_compile lambda/reserva-stock/lambda_function.py
+          python -m py_compile lambda/jwt-authorizer/lambda_function.py
+
+      - name: Validate shell scripts
+        run: |
+          for script in scripts/*.sh; do
+            bash -n "$script"
+          done
+
   publish-ecr:
     name: Publish images to Amazon ECR
     needs: test
-    if: github.event_name != 'pull_request'
+    if: |
+      github.event_name != 'pull_request' &&
+      (
+        github.ref == 'refs/heads/main' ||
+        github.ref == 'refs/heads/develop' ||
+        github.ref == 'refs/heads/docker'
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
     permissions:
       contents: read
       id-token: write
+
     env:
       AWS_REGION: ${{ vars.AWS_REGION }}
       ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+
+    outputs:
+      registry: ${{ steps.login-ecr.outputs.registry }}
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -105,3 +135,41 @@ jobs:
           context: ./ms-disp-01/disp
           push: true
           tags: ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:dispensacion-${{ github.sha }}
+
+  deploy:
+    name: Deploy to EC2 Docker Swarm
+    needs: publish-ecr
+    if: |
+      github.ref == 'refs/heads/main' &&
+      vars.ENABLE_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    concurrency:
+      group: recetaya-production-deploy
+      cancel-in-progress: false
+
+    permissions:
+      contents: read
+      id-token: write
+
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+      ECR_REGISTRY: ${{ needs.publish-ecr.outputs.registry }}
+      IMAGE_SHA: ${{ github.sha }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials with OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Deploy through AWS Systems Manager
+        run: |
+          bash scripts/deploy-ssm.sh

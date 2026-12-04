@@ -7,7 +7,11 @@ import com.recetaya.rec.model.EstadoReceta;
 
 import java.util.List;
 
-
 public interface RecetaRepository extends JpaRepository<Receta, Long> {
+
     List<Receta> findByEstado(EstadoReceta estado);
+
+    List<Receta> findByEstadoAndReservaPublicadaFalse(
+            EstadoReceta estado
+    );
 }
