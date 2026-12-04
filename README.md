@@ -365,16 +365,17 @@ El workflow [ci-cd.yml](.github/workflows/ci-cd.yml) automatiza:
 
 1. Compilación y pruebas Maven.
 2. Validación de funciones Python y scripts Bash.
-3. Construcción de la imagen Docker de `auth`.
-4. Despliegue de `auth` en el Docker Swarm de AWS.
+3. Construcción de imágenes Docker para los cuatro microservicios.
+4. Despliegue de los cuatro servicios en el Docker Swarm de AWS.
 
 El job de pruebas se ejecuta en pull requests y pushes a las ramas indicadas.
 El despliegue corre solo en pushes a `main`, `develop` o `docker`, después de pasar las pruebas.
-La rúbrica permite desplegar uno o varios microservicios; este pipeline despliega `auth`.
 
-El despliegue se ejecuta en un runner autoalojado instalado en el manager EC2. La imagen se
-construye localmente allí y [docker-compose-cloud.yml](docker-compose-cloud.yml) fija el servicio
-al manager, por lo que este flujo no requiere ECR, credenciales AWS en GitHub ni acceso OIDC.
+El despliegue se ejecuta en un runner autoalojado instalado en el manager EC2. Las imágenes se
+construyen localmente allí y [docker-compose-cloud.yml](docker-compose-cloud.yml) fija los
+servicios al manager. Esto permite a Recetas e Inventario comunicarse en la red overlay y prepara
+los endpoints para la integración con Lambda y SQS. Este flujo no requiere ECR, credenciales AWS
+en GitHub ni acceso OIDC.
 
 ### Registrar el runner en el manager EC2
 
@@ -392,8 +393,9 @@ al manager, por lo que este flujo no requiere ECR, credenciales AWS en GitHub ni
 4. Instala e inicia el servicio del runner siguiendo las instrucciones de GitHub. Confirma que
    aparezca **Idle** en la lista de runners.
 5. Crea `/etc/recetaya/deploy.env` en el manager con `JWT_SECRET` de al menos 32 bytes,
-   `ADMIN_EMAIL` y `ADMIN_PASSWORD`. Por ejemplo, prepara el archivo y escríbelo desde la sesión
-   de Systems Manager:
+   `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `RESERVA_MODE`, `AWS_REGION` y `SQS_QUEUE_URL`. Para operar
+   temporalmente sin SQS, configura `RESERVA_MODE=sync`; al crear la cola, usa `RESERVA_MODE=sqs`
+   y la URL real. Prepara el archivo desde la sesión de Systems Manager:
 
    ```bash
    sudo install -d -o ssm-user -g ssm-user -m 700 /etc/recetaya

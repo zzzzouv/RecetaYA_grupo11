@@ -51,8 +51,8 @@ jobs:
             bash -n "$script"
           done
 
-  deploy-auth:
-    name: Deploy auth to Docker Swarm on AWS
+  deploy:
+    name: Deploy microservices to Docker Swarm on AWS
     needs: test
     if: |
       github.event_name == 'push' &&
@@ -78,7 +78,16 @@ jobs:
       - name: Build auth image on manager
         run: docker build -t "recetaya/auth:${GITHUB_SHA}" ./ms-auth-01/auth
 
-      - name: Deploy auth service to Swarm
+      - name: Build recipes image on manager
+        run: docker build -t "recetaya/recetas:${GITHUB_SHA}" ./ms-rec-01/rec
+
+      - name: Build inventory image on manager
+        run: docker build -t "recetaya/inventario:${GITHUB_SHA}" ./ms-inv-01/inv
+
+      - name: Build dispensing image on manager
+        run: docker build -t "recetaya/dispensacion:${GITHUB_SHA}" ./ms-disp-01/disp
+
+      - name: Deploy services to Swarm
         env:
           IMAGE_SHA: ${{ github.sha }}
         run: |
