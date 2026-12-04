@@ -365,32 +365,56 @@ El workflow [ci-cd.yml](.github/workflows/ci-cd.yml) automatiza:
 
 1. Compilación y pruebas Maven.
 2. Validación de funciones Python y scripts Bash.
-3. Construcción de las cuatro imágenes Docker.
-4. Publicación de imágenes en Amazon ECR.
-5. Despliegue automatizado en EC2 mediante AWS Systems Manager (SSM).
+3. Construcción de la imagen Docker de `auth`.
+4. Despliegue de `auth` en el Docker Swarm de AWS.
 
-Las ramas `feature/*` ejecutan las validaciones sin publicar imágenes.
+El job de pruebas se ejecuta en pull requests y pushes a las ramas indicadas.
+El despliegue corre solo en pushes a `main`, `develop` o `docker`, después de pasar las pruebas.
+La rúbrica permite desplegar uno o varios microservicios; este pipeline despliega `auth`.
 
-Las ramas `main`, `develop` y `docker` permiten publicar imágenes en ECR.
+El despliegue se ejecuta en un runner autoalojado instalado en el manager EC2. La imagen se
+construye localmente allí y [docker-compose-cloud.yml](docker-compose-cloud.yml) fija el servicio
+al manager, por lo que este flujo no requiere ECR, credenciales AWS en GitHub ni acceso OIDC.
 
-El despliegue automático se habilita únicamente desde `main` mediante `ENABLE_DEPLOY=true`.
+### Registrar el runner en el manager EC2
 
-Las imágenes se etiquetan utilizando el SHA del commit.
+1. En GitHub abre **Settings → Actions → Runners → New self-hosted runner** y selecciona Linux
+   x64.
+2. En la sesión de Systems Manager del manager, permite al usuario del runner usar Docker:
 
-### Variables requeridas en GitHub Actions
+   ```bash
+   sudo usermod -aG docker ssm-user
+   ```
 
-| Variable | Descripción |
-|---|---|
-| `AWS_ROLE_ARN` | Rol OIDC para publicar en ECR. |
-| `AWS_REGION` | Región AWS. |
-| `ECR_REPOSITORY` | Repositorio ECR. |
-| `AWS_DEPLOY_ROLE_ARN` | Rol OIDC para ejecutar SSM. |
-| `EC2_INSTANCE_ID` | ID de la instancia manager. |
-| `ENABLE_DEPLOY` | Habilita el despliegue automático. |
+   Cierra y abre una sesión nueva para que se aplique el grupo.
+3. Sigue en la EC2 los comandos de descarga y configuración que GitHub muestra. Al configurar
+   el runner, añade la etiqueta `recetaya-manager` con `--labels recetaya-manager`.
+4. Instala e inicia el servicio del runner siguiendo las instrucciones de GitHub. Confirma que
+   aparezca **Idle** en la lista de runners.
+5. Crea `/etc/recetaya/deploy.env` en el manager con `JWT_SECRET` de al menos 32 bytes,
+   `ADMIN_EMAIL` y `ADMIN_PASSWORD`. Por ejemplo, prepara el archivo y escríbelo desde la sesión
+   de Systems Manager:
 
-El workflow utiliza OIDC, evitando almacenar claves de acceso AWS en GitHub.
+   ```bash
+   sudo install -d -o ssm-user -g ssm-user -m 700 /etc/recetaya
+   sudo -u ssm-user tee /etc/recetaya/deploy.env >/dev/null
+   ```
 
-El script `scripts/deploy-ssm.sh` ejecuta el despliegue remoto utilizando las imágenes correspondientes al commit.
+   Ingresa las variables en formato `CLAVE='valor'` y termina la entrada con `Ctrl+D`. Después
+   restringe los permisos:
+
+   ```bash
+   sudo chown ssm-user:ssm-user /etc/recetaya/deploy.env
+   sudo chmod 600 /etc/recetaya/deploy.env
+   ```
+
+El pipeline espera que el endpoint protegido responda `401` sin JWT; esto confirma que el servicio
+está accesible sin exponer credenciales en el workflow.
+
+El runner tiene acceso al daemon Docker y al clúster Swarm. Por eso el job de despliegue no se
+ejecuta en pull requests. Limita quién puede hacer push a `main`, `develop` y `docker`, y no
+ejecutes código de pull requests no confiables en ese runner. No compartas el token temporal de
+registro que GitHub entrega al configurar el runner.
 
 ---
 
@@ -399,15 +423,13 @@ El script `scripts/deploy-ssm.sh` ejecuta el despliegue remoto utilizando las im
 Para completar el despliegue cloud se requiere:
 
 1. Configurar las instancias EC2 y el clúster Docker Swarm.
-2. Configurar Amazon ECR y los roles IAM/OIDC.
+2. Registrar el runner autoalojado en el manager EC2 para el pipeline.
 3. Crear la cola SQS y configurar sus permisos.
 4. Desplegar Lambda de reservas y asociarla a SQS con `ReportBatchItemFailures`.
 5. Crear el usuario técnico con rol `SERVICIO_RESERVAS`.
 6. Desplegar Lambda Authorizer con la misma clave JWT de los microservicios.
 7. Configurar API Gateway mediante los scripts incluidos.
-8. Configurar SSM y las variables de GitHub Actions.
-9. Crear `/etc/recetaya/deploy.env` en el manager utilizando `scripts/deploy.env.example` como referencia.
-10. Validar el flujo completo en AWS.
+8. Crear `/etc/recetaya/deploy.env` en el manager y validar el flujo completo en AWS.
 
 Los roles IAM deben limitarse a los recursos y operaciones necesarios.
 

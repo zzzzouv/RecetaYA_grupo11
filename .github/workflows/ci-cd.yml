@@ -12,7 +12,6 @@ on:
       - main
       - develop
       - docker
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -22,7 +21,6 @@ jobs:
     name: Build and test microservices
     runs-on: ubuntu-latest
     timeout-minutes: 30
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -53,123 +51,61 @@ jobs:
             bash -n "$script"
           done
 
-  publish-ecr:
-    name: Publish images to Amazon ECR
+  deploy-auth:
+    name: Deploy auth to Docker Swarm on AWS
     needs: test
     if: |
-      github.event_name != 'pull_request' &&
+      github.event_name == 'push' &&
       (
         github.ref == 'refs/heads/main' ||
         github.ref == 'refs/heads/develop' ||
         github.ref == 'refs/heads/docker'
       )
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64, recetaya-manager]
     timeout-minutes: 30
-
-    permissions:
-      contents: read
-      id-token: write
-
-    env:
-      AWS_REGION: ${{ vars.AWS_REGION }}
-      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
-
-    outputs:
-      registry: ${{ steps.login-ecr.outputs.registry }}
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Configure AWS credentials with OIDC
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
-
-      - name: Create ECR repository if missing
-        run: |
-          if [ -z "$ECR_REPOSITORY" ]; then
-            echo "Set the ECR_REPOSITORY Actions variable." >&2
-            exit 1
-          fi
-
-          if ! aws ecr describe-repositories \
-            --repository-names "$ECR_REPOSITORY" >/dev/null 2>&1; then
-            aws ecr create-repository \
-              --repository-name "$ECR_REPOSITORY" \
-              --image-scanning-configuration scanOnPush=true
-          fi
-
-      - name: Log in to Amazon ECR
-        id: login-ecr
-        uses: aws-actions/amazon-ecr-login@v2
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build and push auth image
-        uses: docker/build-push-action@v6
-        with:
-          context: ./ms-auth-01/auth
-          push: true
-          tags: ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:auth-${{ github.sha }}
-
-      - name: Build and push recipes image
-        uses: docker/build-push-action@v6
-        with:
-          context: ./ms-rec-01/rec
-          push: true
-          tags: ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:recetas-${{ github.sha }}
-
-      - name: Build and push inventory image
-        uses: docker/build-push-action@v6
-        with:
-          context: ./ms-inv-01/inv
-          push: true
-          tags: ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:inventario-${{ github.sha }}
-
-      - name: Build and push dispensing image
-        uses: docker/build-push-action@v6
-        with:
-          context: ./ms-disp-01/disp
-          push: true
-          tags: ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:dispensacion-${{ github.sha }}
-
-  deploy:
-    name: Deploy to EC2 Docker Swarm
-    needs: publish-ecr
-    if: |
-      github.ref == 'refs/heads/main' &&
-      vars.ENABLE_DEPLOY == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-
     concurrency:
-      group: recetaya-production-deploy
+      group: recetaya-cloud-deploy
       cancel-in-progress: false
-
-    permissions:
-      contents: read
-      id-token: write
-
-    env:
-      AWS_REGION: ${{ vars.AWS_REGION }}
-      EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
-      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
-      ECR_REGISTRY: ${{ needs.publish-ecr.outputs.registry }}
-      IMAGE_SHA: ${{ github.sha }}
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configure AWS credentials with OIDC
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
-
-      - name: Deploy through AWS Systems Manager
+      - name: Verify Swarm manager
         run: |
-          bash scripts/deploy-ssm.sh
+          test "$(docker info --format '{{.Swarm.LocalNodeState}}')" = "active"
+          test "$(docker info --format '{{.Swarm.ControlAvailable}}')" = "true"
+
+      - name: Build auth image on manager
+        run: docker build -t "recetaya/auth:${GITHUB_SHA}" ./ms-auth-01/auth
+
+      - name: Deploy auth service to Swarm
+        env:
+          IMAGE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test -r /etc/recetaya/deploy.env
+          set -a
+          source /etc/recetaya/deploy.env
+          set +a
+
+          docker stack deploy \
+            --resolve-image never \
+            -c docker-compose-cloud.yml \
+            recetaya-cloud
+          docker stack services recetaya-cloud
+
+      - name: Verify auth endpoint
+        run: |
+          for attempt in $(seq 1 60); do
+            status=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+              http://127.0.0.1:8081/api/usuarios || true)
+            if [ "$status" = "401" ]; then
+              echo "Auth respondió; el endpoint protegido requiere JWT."
+              exit 0
+            fi
+            sleep 5
+          done
+
+          docker service ps recetaya-cloud_auth
+          echo "Auth no respondió dentro del tiempo esperado." >&2
+          exit 1

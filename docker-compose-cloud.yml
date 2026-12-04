@@ -1,0 +1,19 @@
+version: "3.9"
+
+services:
+  auth:
+    image: recetaya/auth:${IMAGE_SHA}
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:h2:mem:authdb;DB_CLOSE_DELAY=-1"
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET requerida}"
+      ADMIN_EMAIL: "${ADMIN_EMAIL:-}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+      restart_policy:
+        condition: on-failure
