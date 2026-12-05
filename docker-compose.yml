@@ -1,0 +1,71 @@
+version: "3.9"
+
+services:
+  auth:
+    image: ${AUTH_IMAGE:-recetaya/auth:local}
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:h2:mem:authdb;DB_CLOSE_DELAY=-1"
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET requerida}"
+      ADMIN_EMAIL: "${ADMIN_EMAIL:-}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
+    networks:
+      - recetaya
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  recetas:
+    image: ${RECETAS_IMAGE:-recetaya/recetas:local}
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:h2:mem:recetasdb;DB_CLOSE_DELAY=-1"
+      INVENTARIO_SERVICE_URL: http://inventario:8083
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET requerida}"
+      RESERVA_MODE: "${RESERVA_MODE:-sync}"
+      AWS_REGION: "${AWS_REGION:-us-east-1}"
+      SQS_QUEUE_URL: "${SQS_QUEUE_URL:-}"
+      SQS_ENDPOINT: "${SQS_ENDPOINT:-}"
+    networks:
+      - recetaya
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  inventario:
+    image: ${INVENTARIO_IMAGE:-recetaya/inventario:local}
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:h2:mem:inventariodb;DB_CLOSE_DELAY=-1"
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET requerida}"
+    networks:
+      - recetaya
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  dispensacion:
+    image: ${DISPENSACION_IMAGE:-recetaya/dispensacion:local}
+    ports:
+      - "8084:8084"
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:h2:mem:dispensaciondb;DB_CLOSE_DELAY=-1"
+      INVENTARIO_SERVICE_URL: http://inventario:8083
+      RECETAS_SERVICE_URL: http://recetas:8082
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET requerida}"
+    networks:
+      - recetaya
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+networks:
+  recetaya:
+    driver: overlay

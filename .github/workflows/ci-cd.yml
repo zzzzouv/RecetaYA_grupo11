@@ -1,0 +1,138 @@
+name: CI/CD RecetaYA
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - docker
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
+      - develop
+      - docker
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Build and test microservices
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Build and test Maven modules
+        run: mvn --batch-mode --no-transfer-progress clean verify
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate Lambda functions
+        run: |
+          python -m py_compile lambda/reserva-stock/lambda_function.py
+          python -m py_compile lambda/jwt-authorizer/lambda_function.py
+
+      - name: Validate shell scripts
+        run: |
+          for script in scripts/*.sh; do
+            bash -n "$script"
+          done
+
+  deploy:
+    name: Deploy microservices to Docker Swarm on AWS
+    needs: test
+    if: |
+      github.event_name == 'push' &&
+      (
+        github.ref == 'refs/heads/main' ||
+        github.ref == 'refs/heads/develop' ||
+        github.ref == 'refs/heads/docker'
+      )
+    runs-on: [self-hosted, linux, x64, recetaya-manager]
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: recetaya-cloud-deploy
+      cancel-in-progress: false
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify Swarm manager
+        run: |
+          test "$(docker info --format '{{.Swarm.LocalNodeState}}')" = "active"
+          test "$(docker info --format '{{.Swarm.ControlAvailable}}')" = "true"
+
+      - name: Authenticate to GitHub Container Registry
+        env:
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin
+
+      - name: Build and push auth image
+        run: |
+          docker build -t "ghcr.io/zzzzouv/recetaya-auth:${GITHUB_SHA}" ./ms-auth-01/auth
+          docker push "ghcr.io/zzzzouv/recetaya-auth:${GITHUB_SHA}"
+
+      - name: Build and push recipes image
+        run: |
+          docker build -t "ghcr.io/zzzzouv/recetaya-recetas:${GITHUB_SHA}" ./ms-rec-01/rec
+          docker push "ghcr.io/zzzzouv/recetaya-recetas:${GITHUB_SHA}"
+
+      - name: Build and push inventory image
+        run: |
+          docker build -t "ghcr.io/zzzzouv/recetaya-inventario:${GITHUB_SHA}" ./ms-inv-01/inv
+          docker push "ghcr.io/zzzzouv/recetaya-inventario:${GITHUB_SHA}"
+
+      - name: Build and push dispensing image
+        run: |
+          docker build -t "ghcr.io/zzzzouv/recetaya-dispensacion:${GITHUB_SHA}" ./ms-disp-01/disp
+          docker push "ghcr.io/zzzzouv/recetaya-dispensacion:${GITHUB_SHA}"
+
+      - name: Deploy services to Swarm
+        env:
+          IMAGE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test -r /etc/recetaya/deploy.env
+          set -a
+          source /etc/recetaya/deploy.env
+          set +a
+
+          docker stack deploy \
+            --with-registry-auth \
+            --resolve-image always \
+            -c docker-compose-cloud.yml \
+            recetaya-cloud
+          docker stack services recetaya-cloud
+
+      - name: Verify auth endpoint
+        run: |
+          for attempt in $(seq 1 60); do
+            status=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+              http://127.0.0.1:8081/api/usuarios || true)
+            if [ "$status" = "401" ]; then
+              echo "Auth respondió; el endpoint protegido requiere JWT."
+              exit 0
+            fi
+            sleep 5
+          done
+
+          docker service ps recetaya-cloud_auth
+          echo "Auth no respondió dentro del tiempo esperado." >&2
+          exit 1
