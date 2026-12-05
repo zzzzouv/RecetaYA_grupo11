@@ -3,6 +3,7 @@ package com.recetaya.auth.service;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.recetaya.auth.model.Usuario;
 import com.recetaya.auth.repository.UsuarioRepository;
@@ -15,9 +16,11 @@ import com.recetaya.auth.exception.CredencialException;
 public class UsuarioService {
 
     private final UsuarioRepository usuarioRepository;
+    private final PasswordEncoder passwordEncoder;
 
-    public UsuarioService(UsuarioRepository usuarioRepository){
+    public UsuarioService(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder){
         this.usuarioRepository = usuarioRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     public List<Usuario> listarUsuarios(){
@@ -25,6 +28,9 @@ public class UsuarioService {
     }
 
     public Usuario guardarUsuario (Usuario usuario) {
+        usuario.setContrasena (
+            passwordEncoder.encode(usuario.getContrasena())
+        );
         return usuarioRepository.save(usuario);
     }
 
@@ -45,16 +51,22 @@ public class UsuarioService {
 
         usuario.setNombre(usuarioActualizado.getNombre());
         usuario.setEmail(usuarioActualizado.getEmail());
-        usuario.setContrasena(usuarioActualizado.getContrasena());
+        if (usuarioActualizado.getContrasena() != null && !usuarioActualizado.getContrasena().isBlank()) {
+            usuario.setContrasena(
+                passwordEncoder.encode(
+                    usuarioActualizado.getContrasena()
+                )
+            );
+        }
         usuario.setRol(usuarioActualizado.getRol());
 
         return usuarioRepository.save(usuario);
     }
 
     public Usuario login(String email, String password) {
-        Usuario usuario = usuarioRepository.findByEmail(email).orElseThrow(() -> new UsuarioException(email));
+        Usuario usuario = usuarioRepository.findByEmail(email).orElseThrow(CredencialException::new);
 
-        if (!usuario.getContrasena().equals(password)) {
+        if (!passwordEncoder.matches(password, usuario.getContrasena())) {
             throw new CredencialException();
         }
 

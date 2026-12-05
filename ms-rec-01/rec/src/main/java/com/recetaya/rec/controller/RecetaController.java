@@ -26,7 +26,8 @@ public class RecetaController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<Receta> buscarPorId(@PathVariable Long id) {
+    public ResponseEntity<Receta> buscarPorId(
+            @PathVariable Long id) {
 
         Receta receta = recetaService.buscarPorId(id);
 
@@ -39,28 +40,16 @@ public class RecetaController {
 
     @GetMapping("/estado/{estado}")
     public ResponseEntity<?> listarPorEstado(
-            @PathVariable EstadoReceta estado,
-            @RequestHeader("X-ROLE") String rol) {
+            @PathVariable EstadoReceta estado) {
 
-        if (estado == EstadoReceta.STOCK_RESERVADO && !rol.equals("FARMACEUTICO")) {
-            return ResponseEntity
-                    .status(HttpStatus.FORBIDDEN)
-                    .body("Solo los farmacéuticos pueden consultar recetas con stock reservado");
-        }
-
-        return ResponseEntity.ok(recetaService.listarPorEstado(estado));
+        return ResponseEntity.ok(
+                recetaService.listarPorEstado(estado)
+        );
     }
 
     @PostMapping
     public ResponseEntity<?> crearReceta(
-            @RequestHeader("X-ROLE") String rol,
             @RequestBody Receta receta) {
-
-        if (!rol.equals("MEDICO")) {
-            return ResponseEntity
-                    .status(HttpStatus.FORBIDDEN)
-                    .body("Solo los médicos pueden emitir recetas");
-        }
 
         Receta nuevaReceta = recetaService.crearReceta(receta);
 
@@ -74,7 +63,9 @@ public class RecetaController {
             @PathVariable Long id,
             @RequestBody Receta recetaActualizada) {
 
-        Receta receta = recetaService.actualizarReceta(id, recetaActualizada);
+        Receta receta = recetaService.actualizarReceta(
+                id, recetaActualizada
+        );
 
         if (receta == null) {
             return ResponseEntity.notFound().build();
@@ -88,13 +79,16 @@ public class RecetaController {
             @PathVariable Long id,
             @PathVariable EstadoReceta estado) {
 
-        Receta receta = recetaService.actualizarEstado(id, estado);
+        Receta receta = recetaService.actualizarEstado(
+                id, estado
+        );
 
         return ResponseEntity.ok(receta);
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> eliminarReceta(@PathVariable Long id) {
+    public ResponseEntity<Void> eliminarReceta(
+            @PathVariable Long id) {
 
         recetaService.eliminarReceta(id);
 
