@@ -58,25 +58,7 @@ public class InventarioService {
             String descripcionPresentacion,
             Double precioUnitario) {
 
-        if (nombreComercial == null || nombreComercial.isBlank()) {
-            throw new IllegalArgumentException(
-                    "El nombre del medicamento no puede estar vacío."
-            );
-        }
-
-        if (descripcionPresentacion == null
-                || descripcionPresentacion.isBlank()) {
-
-            throw new IllegalArgumentException(
-                    "La descripción del medicamento no puede estar vacía."
-            );
-        }
-
-        if (precioUnitario == null || precioUnitario <= 0) {
-            throw new IllegalArgumentException(
-                    "El precio del medicamento debe ser mayor a 0."
-            );
-        }
+        validarMedicamento(nombreComercial, descripcionPresentacion, precioUnitario);
 
         Medicamento nuevoMedicamento = new Medicamento();
 
@@ -100,10 +82,65 @@ public class InventarioService {
         }
 
         return medicamentoRepository.findById(idMedicamento)
-                .orElseThrow(() -> new IllegalArgumentException(
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "El medicamento con ID "
                         + idMedicamento + " no existe."
                 ));
+    }
+
+    private void validarMedicamento(String nombreComercial, String descripcionPresentacion,
+            Double precioUnitario) {
+        if (nombreComercial == null || nombreComercial.isBlank()) {
+            throw new IllegalArgumentException(
+                    "El nombre del medicamento no puede estar vacío."
+            );
+        }
+
+        if (descripcionPresentacion == null
+                || descripcionPresentacion.isBlank()) {
+
+            throw new IllegalArgumentException(
+                    "La descripción del medicamento no puede estar vacía."
+            );
+        }
+
+        if (precioUnitario == null || !Double.isFinite(precioUnitario) || precioUnitario <= 0) {
+            throw new IllegalArgumentException(
+                    "El precio del medicamento debe ser mayor a 0."
+            );
+        }
+
+        if (nombreComercial.length() > 255 || descripcionPresentacion.length() > 255) {
+            throw new IllegalArgumentException("El nombre y la descripción admiten hasta 255 caracteres.");
+        }
+    }
+
+    private Medicamento bloquearMedicamento(Long id) {
+        return medicamentoRepository.buscarParaActualizacion(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "El medicamento con ID " + id + " no existe."));
+    }
+
+    @Transactional
+    public Medicamento actualizarMedicamento(Long id, String nombreComercial,
+            String descripcionPresentacion, Double precioUnitario) {
+        Medicamento medicamento = bloquearMedicamento(id);
+        validarMedicamento(nombreComercial, descripcionPresentacion, precioUnitario);
+        medicamento.setNombreComercial(nombreComercial);
+        medicamento.setDescripcionPresentacion(descripcionPresentacion);
+        medicamento.setPrecioUnitario(precioUnitario);
+        return medicamentoRepository.save(medicamento);
+    }
+
+    @Transactional
+    public void eliminarMedicamento(Long id) {
+        Medicamento medicamento = bloquearMedicamento(id);
+        if (stockSucursalRepository.existsByMedicamento_IdMedicamento(id)
+                || detalleReservaRecetaRepository.existsByMedicamento_IdMedicamento(id)) {
+            throw new IllegalStateException("No se puede eliminar un medicamento con stock o reservas asociados.");
+        }
+        medicamentoRepository.delete(medicamento);
+        medicamentoRepository.flush();
     }
 
     // ==========================================
@@ -114,16 +151,9 @@ public class InventarioService {
             String nombreSucursal,
             String ubicacion) {
 
-        if (nombreSucursal == null || nombreSucursal.isBlank()) {
-            throw new IllegalArgumentException(
-                    "El nombre de la sucursal no puede estar vacío."
-            );
-        }
-
-        if (ubicacion == null || ubicacion.isBlank()) {
-            throw new IllegalArgumentException(
-                    "La ubicación de la sucursal no puede estar vacía."
-            );
+        validarSucursal(nombreSucursal, ubicacion);
+        if (sucursalRepository.existsByNombreSucursal(nombreSucursal)) {
+            throw new IllegalStateException("Ya existe una sucursal con ese nombre.");
         }
 
         Sucursal nuevaSucursal = new Sucursal();
@@ -147,16 +177,70 @@ public class InventarioService {
         }
 
         return sucursalRepository.findById(idSucursal)
-                .orElseThrow(() -> new IllegalArgumentException(
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "La sucursal con ID "
                         + idSucursal + " no existe."
                 ));
+    }
+
+    private void validarSucursal(String nombreSucursal, String ubicacion) {
+        if (nombreSucursal == null || nombreSucursal.isBlank()) {
+            throw new IllegalArgumentException(
+                    "El nombre de la sucursal no puede estar vacío."
+            );
+        }
+
+        if (ubicacion == null || ubicacion.isBlank()) {
+            throw new IllegalArgumentException(
+                    "La ubicación de la sucursal no puede estar vacía."
+            );
+        }
+
+        if (nombreSucursal.length() > 255 || ubicacion.length() > 255) {
+            throw new IllegalArgumentException("El nombre y la ubicación admiten hasta 255 caracteres.");
+        }
+    }
+
+    private Sucursal bloquearSucursal(Long id) {
+        return sucursalRepository.buscarParaReserva(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "La sucursal con ID " + id + " no existe."));
+    }
+
+    @Transactional
+    public Sucursal actualizarSucursal(Long id, String nombreSucursal, String ubicacion) {
+        Sucursal sucursal = bloquearSucursal(id);
+        validarSucursal(nombreSucursal, ubicacion);
+        if (!sucursal.getNombreSucursal().equals(nombreSucursal)) {
+            if (sucursalRepository.existsByNombreSucursal(nombreSucursal)) {
+                throw new IllegalStateException("Ya existe una sucursal con ese nombre.");
+            }
+            // Las reservas conservan el nombre como referencia para dispensar.
+            if (reservaRecetaRepository.existsByNombreSucursalDestino(sucursal.getNombreSucursal())) {
+                throw new IllegalStateException("No se puede cambiar el nombre de una sucursal con reservas asociadas.");
+            }
+        }
+        sucursal.setNombreSucursal(nombreSucursal);
+        sucursal.setUbicacion(ubicacion);
+        return sucursalRepository.save(sucursal);
+    }
+
+    @Transactional
+    public void eliminarSucursal(Long id) {
+        Sucursal sucursal = bloquearSucursal(id);
+        if (stockSucursalRepository.existsBySucursal_IdSucursal(id)
+                || reservaRecetaRepository.existsByNombreSucursalDestino(sucursal.getNombreSucursal())) {
+            throw new IllegalStateException("No se puede eliminar una sucursal con stock o reservas asociados.");
+        }
+        sucursalRepository.delete(sucursal);
+        sucursalRepository.flush();
     }
 
     // ==========================================
     // 3. GESTIÓN DE STOCK POR SUCURSAL
     // ==========================================
 
+    @Transactional
     public StockSucursal agregarStockSucursal(
             Long idMedicamento,
             Long idSucursal,
@@ -174,17 +258,12 @@ public class InventarioService {
             );
         }
 
-        Medicamento medicamento =
-                obtenerMedicamentoPorId(idMedicamento);
-
-        Sucursal sucursal =
-                obtenerSucursalPorId(idSucursal);
+        // Mismo orden de bloqueo de la sucursal que en el motor de reservas.
+        Sucursal sucursal = bloquearSucursal(idSucursal);
+        Medicamento medicamento = bloquearMedicamento(idMedicamento);
 
         return stockSucursalRepository
-                .findByMedicamentoIdMedicamentoAndSucursalIdSucursal(
-                        idMedicamento,
-                        idSucursal
-                )
+                .buscarParaReserva(idMedicamento, idSucursal)
                 .map(stockExistente -> {
 
                     stockExistente.setCantidadDisponible(
@@ -260,9 +339,8 @@ public class InventarioService {
             );
         }
 
-        Sucursal sucursal = obtenerSucursalPorId(
-                request.getIdSucursal()
-        );
+        // Bloquear antes de leer el nombre que se guardará en la reserva.
+        Sucursal sucursal = bloquearSucursal(request.getIdSucursal());
 
         // 1. Agrupar cantidades por medicamento
         Map<Long, Integer> cantidades = new TreeMap<>();
@@ -290,12 +368,7 @@ public class InventarioService {
             );
         }
 
-        // 2. Bloquear la sucursal durante el procesamiento
-        sucursalRepository.buscarParaReserva(
-                request.getIdSucursal()
-        ).orElseThrow();
-
-        // 3. Idempotencia: devolver una reserva existente
+        // 2. Idempotencia: devolver una reserva existente
         var reservaExistente =
                 reservaRecetaRepository.findByIdReceta(
                         request.getIdReceta()
@@ -305,7 +378,7 @@ public class InventarioService {
             return reservaExistente.get();
         }
 
-        // 4. Verificar disponibilidad y bloquear registros
+        // 3. Verificar disponibilidad y bloquear registros
         Map<Long, StockSucursal> stocks = new TreeMap<>();
 
         for (var entrada : cantidades.entrySet()) {
@@ -336,7 +409,7 @@ public class InventarioService {
             stocks.put(idMedicamento, stock);
         }
 
-        // 5. Crear la cabecera de la reserva
+        // 4. Crear la cabecera de la reserva
         ReservaReceta reserva = new ReservaReceta();
 
         reserva.setIdReceta(
@@ -353,7 +426,7 @@ public class InventarioService {
         ReservaReceta reservaGuardada =
                 reservaRecetaRepository.save(reserva);
 
-        // 6. Actualizar stock y guardar detalles
+        // 5. Actualizar stock y guardar detalles
         for (var entrada : cantidades.entrySet()) {
 
             Long idMedicamento = entrada.getKey();
@@ -426,7 +499,7 @@ public class InventarioService {
         for (DetalleReservaReceta detalle : detalles) {
 
             StockSucursal stock = stockSucursalRepository
-                    .findByMedicamentoIdMedicamentoAndSucursalIdSucursal(
+                    .buscarParaReserva(
                             detalle.getMedicamento().getIdMedicamento(),
                             sucursal.getIdSucursal()
                     )

@@ -27,6 +27,10 @@ public interface StockSucursalRepository
             Long idSucursal
     );
 
+    boolean existsByMedicamento_IdMedicamento(Long idMedicamento);
+
+    boolean existsBySucursal_IdSucursal(Long idSucursal);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
         SELECT s FROM StockSucursal s

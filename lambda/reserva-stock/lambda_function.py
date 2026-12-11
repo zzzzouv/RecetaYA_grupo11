@@ -62,6 +62,7 @@ def procesar_reserva(mensaje, token):
     inventario_url = os.environ["INVENTARIO_SERVICE_URL"].rstrip("/")
 
     id_receta = mensaje["idReceta"]
+    logger.info("Iniciando reserva de receta %s", id_receta)
 
     receta = solicitud_http(
         "GET",

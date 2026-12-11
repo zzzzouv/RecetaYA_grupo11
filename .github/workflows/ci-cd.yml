@@ -44,6 +44,7 @@ jobs:
         run: |
           python -m py_compile lambda/reserva-stock/lambda_function.py
           python -m py_compile lambda/jwt-authorizer/lambda_function.py
+          python -m py_compile scripts/setup-cloud.py scripts/validate-cloud.py scripts/load-test.py
 
       - name: Validate shell scripts
         run: |
@@ -55,6 +56,7 @@ jobs:
     name: Deploy microservices to Docker Swarm on AWS
     needs: test
     if: |
+      vars.ENABLE_AWS_DEPLOY == 'true' &&
       github.event_name == 'push' &&
       (
         github.ref == 'refs/heads/main' ||
@@ -77,6 +79,15 @@ jobs:
         run: |
           test "$(docker info --format '{{.Swarm.LocalNodeState}}')" = "active"
           test "$(docker info --format '{{.Swarm.ControlAvailable}}')" = "true"
+
+      - name: Validate AWS cloud resources
+        run: |
+          set -euo pipefail
+          test -r /etc/recetaya/deploy.env
+          set -a
+          source /etc/recetaya/deploy.env
+          set +a
+          python3 scripts/validate-cloud.py
 
       - name: Authenticate to GitHub Container Registry
         env:
@@ -120,6 +131,10 @@ jobs:
             -c docker-compose-cloud.yml \
             recetaya-cloud
           docker stack services recetaya-cloud
+          docker stack ps --filter desired-state=running recetaya-cloud
+          mode=$(docker service inspect recetaya-cloud_recetas --format '{{range .Spec.TaskTemplate.ContainerSpec.Env}}{{println .}}{{end}}' | grep '^RESERVA_MODE=')
+          test "$mode" = 'RESERVA_MODE=sqs'
+          echo "$mode"
 
       - name: Verify auth endpoint
         run: |

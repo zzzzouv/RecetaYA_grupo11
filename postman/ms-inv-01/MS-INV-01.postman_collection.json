@@ -21,17 +21,15 @@
             }
           }
         },
-        "url": {
-          "raw": "http://localhost:8083/api/inventario/medicamentos",
-          "protocol": "http",
-          "host": [
-            "localhost"
-          ],
-          "port": "8083",
-          "path": [
-            "api",
-            "inventario",
-            "medicamentos"
+        "url": "{{baseUrl}}/api/inventario/medicamentos",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtFarmaceutico}}",
+              "type": "string"
+            }
           ]
         }
       },
@@ -42,17 +40,15 @@
       "request": {
         "method": "GET",
         "header": [],
-        "url": {
-          "raw": "http://localhost:8083/api/inventario/medicamentos",
-          "protocol": "http",
-          "host": [
-            "localhost"
-          ],
-          "port": "8083",
-          "path": [
-            "api",
-            "inventario",
-            "medicamentos"
+        "url": "{{baseUrl}}/api/inventario/medicamentos",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtFarmaceutico}}",
+              "type": "string"
+            }
           ]
         }
       },
@@ -63,18 +59,15 @@
       "request": {
         "method": "GET",
         "header": [],
-        "url": {
-          "raw": "http://localhost:8083/api/inventario/medicamentos/1",
-          "protocol": "http",
-          "host": [
-            "localhost"
-          ],
-          "port": "8083",
-          "path": [
-            "api",
-            "inventario",
-            "medicamentos",
-            "1"
+        "url": "{{baseUrl}}/api/inventario/medicamentos/1",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtFarmaceutico}}",
+              "type": "string"
+            }
           ]
         }
       },
@@ -94,17 +87,15 @@
             }
           }
         },
-        "url": {
-          "raw": "http://localhost:8083/api/inventario/sucursales",
-          "protocol": "http",
-          "host": [
-            "localhost"
-          ],
-          "port": "8083",
-          "path": [
-            "api",
-            "inventario",
-            "sucursales"
+        "url": "{{baseUrl}}/api/inventario/sucursales",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtFarmaceutico}}",
+              "type": "string"
+            }
           ]
         }
       },
@@ -115,8 +106,16 @@
       "request": {
         "method": "GET",
         "header": [],
-        "url": {
-          "raw": ""
+        "url": "{{baseUrl}}/api/inventario/sucursales",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtFarmaceutico}}",
+              "type": "string"
+            }
+          ]
         }
       },
       "response": []
@@ -126,8 +125,16 @@
       "request": {
         "method": "GET",
         "header": [],
-        "url": {
-          "raw": ""
+        "url": "{{baseUrl}}/api/inventario/sucursales/{{idSucursalEft}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtFarmaceutico}}",
+              "type": "string"
+            }
+          ]
         }
       },
       "response": []
@@ -146,17 +153,15 @@
             }
           }
         },
-        "url": {
-          "raw": "http://localhost:8083/api/inventario/stock",
-          "protocol": "http",
-          "host": [
-            "localhost"
-          ],
-          "port": "8083",
-          "path": [
-            "api",
-            "inventario",
-            "stock"
+        "url": "{{baseUrl}}/api/inventario/stock",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtFarmaceutico}}",
+              "type": "string"
+            }
           ]
         }
       },
@@ -167,19 +172,15 @@
       "request": {
         "method": "GET",
         "header": [],
-        "url": {
-          "raw": "http://localhost:8083/api/inventario/stock/sucursal/3",
-          "protocol": "http",
-          "host": [
-            "localhost"
-          ],
-          "port": "8083",
-          "path": [
-            "api",
-            "inventario",
-            "stock",
-            "sucursal",
-            "3"
+        "url": "{{baseUrl}}/api/inventario/stock/sucursal/3",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtFarmaceutico}}",
+              "type": "string"
+            }
           ]
         }
       },
@@ -199,17 +200,15 @@
             }
           }
         },
-        "url": {
-          "raw": "http://localhost:8083/api/inventario/reservas",
-          "protocol": "http",
-          "host": [
-            "localhost"
-          ],
-          "port": "8083",
-          "path": [
-            "api",
-            "inventario",
-            "reservas"
+        "url": "{{baseUrl}}/api/inventario/reservas",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtMedico}}",
+              "type": "string"
+            }
           ]
         }
       },
@@ -220,17 +219,15 @@
       "request": {
         "method": "GET",
         "header": [],
-        "url": {
-          "raw": "http://localhost:8083/api/inventario/reservas",
-          "protocol": "http",
-          "host": [
-            "localhost"
-          ],
-          "port": "8083",
-          "path": [
-            "api",
-            "inventario",
-            "reservas"
+        "url": "{{baseUrl}}/api/inventario/reservas",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtFarmaceutico}}",
+              "type": "string"
+            }
           ]
         }
       },
@@ -241,19 +238,15 @@
       "request": {
         "method": "GET",
         "header": [],
-        "url": {
-          "raw": "http://localhost:8083/api/inventario/reservas/receta/100",
-          "protocol": "http",
-          "host": [
-            "localhost"
-          ],
-          "port": "8083",
-          "path": [
-            "api",
-            "inventario",
-            "reservas",
-            "receta",
-            "100"
+        "url": "{{baseUrl}}/api/inventario/reservas/receta/100",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtFarmaceutico}}",
+              "type": "string"
+            }
           ]
         }
       },
@@ -264,24 +257,372 @@
       "request": {
         "method": "PUT",
         "header": [],
-        "url": {
-          "raw": "http://localhost:8083/api/inventario/reservas/receta/100/dispensar",
-          "protocol": "http",
-          "host": [
-            "localhost"
-          ],
-          "port": "8083",
-          "path": [
-            "api",
-            "inventario",
-            "reservas",
-            "receta",
-            "100",
-            "dispensar"
+        "url": "{{baseUrl}}/api/inventario/reservas/receta/100/dispensar",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{jwtFarmaceutico}}",
+              "type": "string"
+            }
           ]
         }
       },
       "response": []
+    },
+    {
+      "name": "EFT - CRUD y errores",
+      "description": "Crear previamente medicamento y sucursal sin asociaciones. Introducir sus IDs y JWT. No utilizar registros reales para DELETE.",
+      "item": [
+        {
+          "name": "01 Actualizar medicamento",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/inventario/medicamentos/{{idMedicamentoEft}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtFarmaceutico}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombreComercial\": \"Medicamento EFT actualizado\",\n  \"descripcionPresentacion\": \"Caja de 20 comprimidos\",\n  \"precioUnitario\": 2500\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "02 Actualizar sucursal",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/inventario/sucursales/{{idSucursalEft}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtFarmaceutico}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombreSucursal\": \"Sucursal EFT\",\n  \"ubicacion\": \"Santiago Centro\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "03 Datos inválidos",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/inventario/medicamentos/{{idMedicamentoEft}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtFarmaceutico}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombreComercial\": \"Medicamento EFT actualizado\",\n  \"descripcionPresentacion\": \"Caja de 20 comprimidos\",\n  \"precioUnitario\": -1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "04 Sin JWT",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/inventario/medicamentos/{{idMedicamentoEft}}",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombreComercial\": \"Medicamento EFT actualizado\",\n  \"descripcionPresentacion\": \"Caja de 20 comprimidos\",\n  \"precioUnitario\": 2500\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "05 Rol médico",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/inventario/medicamentos/{{idMedicamentoEft}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtMedico}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombreComercial\": \"Medicamento EFT actualizado\",\n  \"descripcionPresentacion\": \"Caja de 20 comprimidos\",\n  \"precioUnitario\": 2500\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "06 ID inexistente",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/inventario/medicamentos/{{idInexistente}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtFarmaceutico}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombreComercial\": \"Medicamento EFT actualizado\",\n  \"descripcionPresentacion\": \"Caja de 20 comprimidos\",\n  \"precioUnitario\": 2500\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "07 Medicamento con stock",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/inventario/medicamentos/{{idMedicamentoConStock}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtFarmaceutico}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "08 Eliminar medicamento de prueba",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/inventario/medicamentos/{{idMedicamentoEft}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtFarmaceutico}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "09 Eliminar sucursal de prueba",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/inventario/sucursales/{{idSucursalEft}}",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtFarmaceutico}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8083"
+    },
+    {
+      "key": "jwtFarmaceutico",
+      "value": ""
+    },
+    {
+      "key": "jwtMedico",
+      "value": ""
+    },
+    {
+      "key": "idMedicamentoEft",
+      "value": ""
+    },
+    {
+      "key": "idSucursalEft",
+      "value": ""
+    },
+    {
+      "key": "idMedicamentoConStock",
+      "value": ""
+    },
+    {
+      "key": "idInexistente",
+      "value": "999999999"
     }
   ]
 }

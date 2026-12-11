@@ -119,6 +119,18 @@ public class SecurityConfig {
                 ).hasRole("FARMACEUTICO")
 
                 .requestMatchers(
+                    HttpMethod.PUT,
+                    "/api/inventario/medicamentos/*",
+                    "/api/inventario/sucursales/*"
+                ).hasRole("FARMACEUTICO")
+
+                .requestMatchers(
+                    HttpMethod.DELETE,
+                    "/api/inventario/medicamentos/*",
+                    "/api/inventario/sucursales/*"
+                ).hasRole("FARMACEUTICO")
+
+                .requestMatchers(
                     HttpMethod.GET,
                     "/api/inventario/stock/sucursal/*"
                 ).hasAnyRole("MEDICO", "FARMACEUTICO")

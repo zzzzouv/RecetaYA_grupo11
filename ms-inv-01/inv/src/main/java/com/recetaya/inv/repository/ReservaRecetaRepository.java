@@ -15,4 +15,6 @@ public interface ReservaRecetaRepository extends JpaRepository<ReservaReceta, Lo
     boolean existsByIdReceta(Long idReceta);
 
     List<ReservaReceta> findByEstadoReserva(EstadoReserva estadoReserva);
+
+    boolean existsByNombreSucursalDestino(String nombreSucursalDestino);
 }

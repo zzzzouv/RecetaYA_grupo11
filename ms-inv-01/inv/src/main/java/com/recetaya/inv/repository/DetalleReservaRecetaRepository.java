@@ -10,4 +10,6 @@ public interface DetalleReservaRecetaRepository extends JpaRepository<DetalleRes
     
     // Obtener todos los medicamentos y cantidades congeladas de una reserva en particular
     List<DetalleReservaReceta> findByReservaReceta_IdReservaReceta(Long idReservaReceta);
+
+    boolean existsByMedicamento_IdMedicamento(Long idMedicamento);
 }

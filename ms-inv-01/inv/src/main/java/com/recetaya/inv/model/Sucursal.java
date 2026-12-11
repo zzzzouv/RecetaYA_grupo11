@@ -8,7 +8,6 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.OneToMany;
-import jakarta.persistence.CascadeType;
 import jakarta.persistence.FetchType;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -34,10 +33,8 @@ public class Sucursal {
     @Column(name = "ubicacion")
     private String ubicacion;
 
-    //aca hacemos la relacion con la tabla de inventario 
-
     @JsonIgnore
-    @OneToMany(mappedBy = "sucursal", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
+    @OneToMany(mappedBy = "sucursal", fetch = FetchType.LAZY)
     private List<StockSucursal> stockSucursales;
 
 }

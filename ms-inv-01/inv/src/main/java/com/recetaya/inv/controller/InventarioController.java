@@ -48,6 +48,20 @@ public class InventarioController {
         return ResponseEntity.ok(inventarioService.obtenerMedicamentoPorId(id));
     }
 
+    @PutMapping("/medicamentos/{id}")
+    public ResponseEntity<Medicamento> actualizarMedicamento(
+            @PathVariable Long id, @RequestBody Medicamento medicamento) {
+        return ResponseEntity.ok(inventarioService.actualizarMedicamento(
+                id, medicamento.getNombreComercial(),
+                medicamento.getDescripcionPresentacion(), medicamento.getPrecioUnitario()));
+    }
+
+    @DeleteMapping("/medicamentos/{id}")
+    public ResponseEntity<Void> eliminarMedicamento(@PathVariable Long id) {
+        inventarioService.eliminarMedicamento(id);
+        return ResponseEntity.noContent().build();
+    }
+
     // ==========================================
     // 2. ENDPOINTS SUCURSALES
     // ==========================================
@@ -69,6 +83,19 @@ public class InventarioController {
     @GetMapping("/sucursales/{id}")
     public ResponseEntity<Sucursal> obtenerSucursalPorId(@PathVariable Long id) {
         return ResponseEntity.ok(inventarioService.obtenerSucursalPorId(id));
+    }
+
+    @PutMapping("/sucursales/{id}")
+    public ResponseEntity<Sucursal> actualizarSucursal(
+            @PathVariable Long id, @RequestBody Sucursal sucursal) {
+        return ResponseEntity.ok(inventarioService.actualizarSucursal(
+                id, sucursal.getNombreSucursal(), sucursal.getUbicacion()));
+    }
+
+    @DeleteMapping("/sucursales/{id}")
+    public ResponseEntity<Void> eliminarSucursal(@PathVariable Long id) {
+        inventarioService.eliminarSucursal(id);
+        return ResponseEntity.noContent().build();
     }
 
     // ==========================================

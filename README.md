@@ -188,7 +188,7 @@ Los microservicios mantienen sus propias validaciones de seguridad y autorizaci�
 ### 1. Clonar el repositorio
 
 ```bash
-git clone <URL_REPOSITORIO>
+git clone https://github.com/zzzzouv/RecetaYA_grupo11.git
 ```
 
 ### 2. Compilar y validar
@@ -369,7 +369,11 @@ El workflow [ci-cd.yml](.github/workflows/ci-cd.yml) automatiza:
 4. Despliegue de los cuatro servicios en el Docker Swarm de AWS.
 
 El job de pruebas se ejecuta en pull requests y pushes a las ramas indicadas.
-El despliegue corre solo en pushes a `main`, `develop` o `docker`, después de pasar las pruebas.
+El despliegue cloud está deshabilitado por defecto. Para habilitarlo, crear la variable de repositorio
+`ENABLE_AWS_DEPLOY=true` en Settings → Secrets and variables → Actions → Variables,
+solo cuando el runner y los recursos AWS estén disponibles. El despliegue corre solo en pushes
+a `main`, `develop` o `docker`, después de pasar las pruebas. Sin esa variable, el job de
+despliegue se omite y las validaciones Maven, Python y Bash se mantienen activas.
 
 El despliegue se ejecuta en un runner autoalojado instalado en el manager EC2. El runner publica
 las imágenes privadas en GHCR utilizando el `GITHUB_TOKEN` de corta duración del workflow y
@@ -439,6 +443,62 @@ Se recomienda configurar una cola de mensajes fallidos (DLQ), utilizar HTTPS y r
 
 ---
 
+## Aprovisionamiento automatizado de SQS y Lambda (EFT)
+
+Desde la raíz, con AWS CLI v2, Python 3 y credenciales AWS configuradas:
+
+```bash
+cp scripts/cloud.env.example scripts/cloud.env
+# Editar cloud.env con los valores reales; nunca subirlo al repositorio.
+set -a
+source scripts/cloud.env
+set +a
+python scripts/setup-cloud.py --serverless-only
+```
+
+Para integrar con el API existente de RecetaYA, sustituir `--serverless-only` por
+`--api-id ID_REAL`. Para crear un API HTTP nuevo si no existe, usar `--create-api`.
+El script reutiliza los recursos por nombre, actualiza código y configuración de
+ambas Lambda, configura visibilidad SQS de al menos 360 segundos, y crea o actualiza
+el event source mapping con lote de un mensaje y `ReportBatchItemFailures`.
+En modo API protege las rutas existentes excepto POST /api/usuarios/login.
+Las integraciones existentes no se reemplazan; revisar destinos y stage auto-deploy.
+Usar los nombres reales de recursos para evitar duplicados; ejecutar en una ventana
+sin pruebas activas, pues actualiza funciones existentes. No elimina recursos.
+
+Requisitos previos: roles IAM Lambda existentes con confianza lambda.amazonaws.com,
+permisos CloudWatch Logs para ambas funciones y ReceiveMessage, DeleteMessage,
+GetQueueAttributes para la función de reservas sobre la cola (KMS si corresponde).
+La identidad que ejecuta el script requiere permisos de aprovisionamiento e iam:PassRole
+limitado a esos roles. El perfil de instancia del manager debe permitir sqs:SendMessage
+sobre la cola; confirmar que el contenedor puede obtener credenciales AWS.
+Configurar el usuario técnico SERVICIO_RESERVAS antes de publicar mensajes y verificar
+conectividad de Lambda y Gateway a los backends, preferentemente HTTPS. No abrir puertos
+públicos indiscriminadamente. Si se usa integración privada, configurar red/VPC Link
+por separado; el script de Gateway existente usa HTTP_PROXY con las URL suministradas.
+
+Copiar la SQS_QUEUE_URL resultante a /etc/recetaya/deploy.env en el manager, establecer
+RESERVA_MODE=sqs y desplegar mediante CI/CD. Confirmar event source mapping Enabled.
+No guardar JWT_SECRET ni SERVICE_PASSWORD en Git ni mostrarlos en el video.
+No se automatizan EC2, roles IAM, usuario técnico, red privada ni DLQ en este script.
+
+### CRUD de Inventario (EFT)
+
+| Método | Ruta | Resultado esperado |
+|---|---|---|
+| PUT | `/api/inventario/medicamentos/{id}` | 200 |
+| DELETE | `/api/inventario/medicamentos/{id}` | 204 |
+| PUT | `/api/inventario/sucursales/{id}` | 200 |
+| DELETE | `/api/inventario/sucursales/{id}` | 204 |
+
+Usar JWT de FARMACEUTICO. Se esperan 400 para datos inválidos, 401 sin JWT,
+403 sin rol autorizado, 404 para ID inexistente y 409 para conflictos con asociaciones.
+La colección Inventario incluye casos EFT; configurar `baseUrl`, `jwtFarmaceutico`,
+`jwtMedico`, `idMedicamentoEft`, `idSucursalEft` e `idMedicamentoConStock`.
+Usar recursos de prueba sin asociaciones para las eliminaciones exitosas.
+
+---
+
 ## Pruebas realizadas
 
 Se realizaron las siguientes validaciones locales:
@@ -488,3 +548,56 @@ deben validarse en AWS después de actualizar el workflow.
 - GitHub Actions
 - Postman
 - Git y GitHub
+
+
+### Validación cloud automática y prueba de carga (EFT)
+
+Antes del push que dispare el despliegue, aprovisionar/reutilizar los recursos AWS
+con `setup-cloud.py` si corresponde y configurar `/etc/recetaya/deploy.env` en el
+manager: `RESERVA_MODE=sqs`, `AWS_REGION`, `SQS_QUEUE_URL`, `API_NAME` o `API_ID`,
+`RESERVA_LAMBDA_NAME` y `AUTHORIZER_LAMBDA_NAME` (nombres reales). Mantener JWT y
+credenciales existentes. El runner necesita Python 3, AWS CLI v2 y permisos de
+lectura SQS GetQueueAttributes, Lambda GetFunctionConfiguration y
+ListEventSourceMappings, API Gateway GET (limitados a los recursos necesarios).
+El paso `Validate AWS cloud resources` detiene el despliegue si la validación falla;
+no crea ni modifica recursos. Comprueba configuración, no conectividad extremo a extremo.
+El aprovisionamiento con credenciales autorizadas sigue siendo un paso previo.
+
+En el manager se puede repetir la comprobación sin desplegar:
+
+```bash
+set -a
+source /etc/recetaya/deploy.env
+set +a
+python3 scripts/validate-cloud.py
+```
+
+Para comparar carga, usar un entorno de pruebas autorizado, sin recetas reales ni
+mensajes pendientes. H2 en memoria no comparte datos y reiniciar tareas pierde datos;
+por ello realizar esta prueba antes de crear la receta de demostración. Usar el mismo
+JWT médico/farmacéutico, URL y carga en ambas configuraciones; no mostrar el token.
+En la terminal de pruebas:
+
+```bash
+read -rsp 'JWT: ' RECETAYA_TOKEN; echo
+export RECETAYA_TOKEN
+# Sustituir por URL real del gateway (incluido stage si corresponde).
+URL='https://API_REAL.execute-api.REGION.amazonaws.com/api/recetas'
+python scripts/load-test.py --url "$URL" --replicas 1 --requests 60 --concurrency 5
+python scripts/load-test.py --url "$URL" --replicas 1 --requests 120 --concurrency 15
+```
+
+En el manager: `docker service scale recetaya-cloud_recetas=3`; esperar 3/3 con
+`docker service ls`, revisar `docker service ps recetaya-cloud_recetas` y observar
+CPU/memoria con `docker stats --no-stream` en el nodo correspondiente. Repetir ambas
+mediciones cambiando `--replicas 1` por `--replicas 3`. Al finalizar ejecutar
+`docker service scale recetaya-cloud_recetas=1` y confirmar 1/1, incluso si alguna
+medición falla. El script mide códigos HTTP, éxito, media, p95 y solicitudes/segundo;
+no verifica reparto por réplica ni igualdad de datos, y la etiqueta de réplicas es
+manual. No asumir mejoras de rendimiento. Eliminar el token de la terminal con
+`unset RECETAYA_TOKEN`. Después preparar los datos de prueba del flujo asíncrono.
+
+CloudWatch: buscar `Iniciando reserva de receta`, `procesada correctamente` o
+`ya procesada` con el mismo ID. Si se modifica Lambda, actualizar su código con el
+script de aprovisionamiento antes de la demostración; el pipeline valida recursos,
+pero no publica código Lambda automáticamente.
